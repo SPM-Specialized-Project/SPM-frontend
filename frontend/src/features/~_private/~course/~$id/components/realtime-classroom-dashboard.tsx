@@ -60,6 +60,7 @@ export function RealtimeClassroomDashboard({
   const [labFilter, setLabFilter] = useState<string>('');
 
   const isMountedRef = useRef(true);
+  const dashboardRef = useRef<CodePulseRealtimeDashboardResponse | null>(null);
 
   const fetchDashboard = useCallback(
     async (isManual = false) => {
@@ -69,6 +70,7 @@ export function RealtimeClassroomDashboard({
           labId: labFilter || undefined,
         });
         if (!isMountedRef.current) return;
+        dashboardRef.current = response.data;
         setDashboard(response.data);
         setError(null);
         setIsStaleConnection(false);
@@ -76,7 +78,7 @@ export function RealtimeClassroomDashboard({
       } catch (err: any) {
         if (!isMountedRef.current) return;
         setIsStaleConnection(true);
-        if (!dashboard) {
+        if (!dashboardRef.current) {
           setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu realtime dashboard.');
         }
       } finally {
@@ -86,12 +88,16 @@ export function RealtimeClassroomDashboard({
         }
       }
     },
-    [classroomId, labFilter, dashboard],
+    [classroomId, labFilter],
   );
 
   // Initial load and classroomId change
   useEffect(() => {
     isMountedRef.current = true;
+    if (dashboardRef.current?.classroom.id !== classroomId) {
+      dashboardRef.current = null;
+      setDashboard(null);
+    }
     setLoading(true);
     void fetchDashboard(false);
 
@@ -255,8 +261,12 @@ export function RealtimeClassroomDashboard({
     return (
       <div className="flex flex-col items-start gap-0.5">
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-          <span className="size-2 animate-ping rounded-full bg-emerald-500" />
-          Trực tuyến
+          {student.isConnected ? (
+            <span className="size-2 animate-ping rounded-full bg-emerald-500" />
+          ) : (
+            <ClockIcon className="size-3.5 text-slate-500" />
+          )}
+          {student.isConnected ? 'Trực tuyến' : 'Hoạt động gần đây'}
         </span>
         <span className="text-[11px] text-slate-400">{formatIdleTime(student.idleMinutes)}</span>
       </div>
@@ -456,7 +466,7 @@ export function RealtimeClassroomDashboard({
               </tr>
             ) : (
               filteredStudents.map((student) => {
-                const hasAlert = Boolean(student.activeAlert);
+                const hasAlert = Boolean(student.activeAlert || student.activeIssueCase || student.aiStatus === 'ACTIVE_ALERT');
 
                 return (
                   <tr
@@ -494,11 +504,13 @@ export function RealtimeClassroomDashboard({
                             <div className="flex items-center gap-1.5">
                               <ExclamationTriangleIcon className="size-4 shrink-0 text-rose-600" />
                               <span className="text-[11px] font-semibold">
-                                {student.activeAlert?.ruleType}: {student.activeAlert?.message}
+                                {student.activeAlert
+                                  ? student.activeAlert.ruleType + ': ' + student.activeAlert.message
+                                  : 'AI phát hiện: ' + (student.activeIssueCase?.problemType ?? 'case cần hỗ trợ')}
                               </span>
                             </div>
                             <span className="rounded bg-rose-200/80 px-1.5 py-0.5 text-[10px] font-bold text-rose-900">
-                              {student.activeAlert?.severity}
+                              {student.activeAlert?.severity ?? 'AI'}
                             </span>
                           </div>
                           {student.activeAlert?.consecutiveFailures && (

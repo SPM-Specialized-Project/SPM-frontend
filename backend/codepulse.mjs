@@ -2,7 +2,8 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/p
 import { runSandbox } from './sandbox.mjs';
 import { createExecutionQueue } from './executions.mjs';
 import { evaluateExecutionAlert, getAlerts } from './alerts.mjs';
-import { recordTraceEvent, recordAuditLog } from './admin-operations.mjs';
+import { recordAuditLog, recordTraceEvent } from './admin-operations.mjs';
+import { inspectStudentWork } from './case-inspection.mjs';
 import {
   createGradingQueue,
   lecturerJudgmentView,
@@ -33,6 +34,7 @@ SNAPSHOTS_FILE,
   CORS_ORIGIN,
 } from './config.mjs';
 import { createIssueDetectionService } from './issue-detection.mjs';
+import { createLiveDrafts } from './live-drafts.mjs';
 import {
   assignmentRepositoryName,
   commitRepositoryFile,
@@ -76,6 +78,7 @@ const MAX_MEMORY_LIMIT_MB = 1_024;
 const MAX_SOURCE_CODE_LENGTH = 200_000;
 const MAX_REQUEST_KEY_LENGTH = 128;
 const REQUEST_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const liveDrafts = createLiveDrafts();
 
 const initialTerms = [
   { id: 'term-2026-1', courseId: '13', name: '2026 Semester 1', startDate: '2026-01-01', endDate: '2027-01-01', resetDate: '2027-01-02', status: 'ACTIVE' },
@@ -816,6 +819,35 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     }
   };
   const isAssignedLecturer = (item) => user.role === 'lecturer' && isDsaManager(item);
+  const isLiveLecturer = (item) => user.role === 'lecturer' && (
+    normalizeEmail(item.lecturerEmail) === normalizeEmail(user.email)
+    || item.managerEmails?.some((email) => normalizeEmail(email) === normalizeEmail(user.email))
+  );
+  const liveLabOpen = (lab, classroomItem) => lab?.status === 'LIVE'
+    && classroomItem.status === 'ACTIVE'
+    && isAcademicTermActive(terms.find((item) => item.id === classroomItem.termId))
+    && Date.now() >= parseDate(lab.startAt)
+    && Date.now() < parseDate(lab.endAt);
+  const liveWorkspaceContext = async (workspaceId) => {
+    const [workspaces, currentClassrooms, currentLabs, currentMemberships, currentTerms] = await Promise.all([
+      readRecords(workspaceFile, initialWorkspaces),
+      readRecords(classroomFile, initialClassrooms),
+      readRecords(labFile, initialLabs),
+      readRecords(membershipFile, INITIAL_MEMBERSHIPS),
+      readRecords(termFile, initialTerms),
+    ]);
+    const workspace = workspaces.find((item) => item.id === workspaceId) ?? notFound();
+    const classroomItem = currentClassrooms.find((item) => item.id === workspace.classroomId) ?? notFound();
+    const lab = currentLabs.find((item) => item.id === workspace.labId && item.classroomId === classroomItem.id);
+    const member = currentMemberships.some((item) => belongsToClassroom(item, classroomItem.id)
+      && normalizeEmail(item.studentEmail ?? item.userEmail) === normalizeEmail(workspace.ownerEmail)
+      && isActiveMembership(item));
+    const termItem = currentTerms.find((item) => item.id === classroomItem.termId);
+    const open = member && lab?.status === 'LIVE' && classroomItem.status === 'ACTIVE'
+      && isAcademicTermActive(termItem)
+      && Date.now() >= parseDate(lab.startAt) && Date.now() < parseDate(lab.endAt);
+    return { workspace, classroomItem, lab, member, open };
+  };
   const normalizeLabAssignment = (assignment) => {
     const { openAt, closeAt } = practiceWindowValues(assignment);
     return {
@@ -1569,17 +1601,82 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     return;
   }
 
-  if (parts[2] === 'issue-cases' && parts[3] && request.method === 'PATCH') {
+  const isCaseDetail = parts[2] === 'issue-cases' && parts[3] && !parts[4];
+  const isTimeline = parts[2] === 'workspaces' && parts[3] && parts[4] === 'timeline' && !parts[5];
+  if ((isCaseDetail || isTimeline) && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
+    const issue = isCaseDetail ? await issueDetection.getIssueCase(parts[3], { includeEvidence: true }) ?? notFound() : null;
+    const workspaceId = issue?.workspaceId ?? parts[3];
+    const [workspaces, snapshots] = await Promise.all([
+      readRecords(workspaceFile, initialWorkspaces),
+      readRecords(snapshotFile, initialSnapshots),
+    ]);
+    const workspace = workspaces.find((candidate) => candidate.id === workspaceId);
+    const historical = !issue && !workspace ? snapshots.find((candidate) => candidate.workspaceId === workspaceId) : null;
+    if (!issue && !workspace && !historical) notFound();
+    const classroomItem = classroom(issue?.classroomId ?? workspace?.classroomId ?? historical.classroomId);
+    if (user.role !== 'admin' && !isDsaManager(classroomItem)) deny();
+    rejectResetBlockedTerm(classroomItem.termId);
+    const current = workspace?.termId === classroomItem.termId ? workspace : null;
+    if (!issue && workspace && !current) notFound();
+    const assignmentId = issue?.assignmentId ?? historical?.assignmentId
+      ?? (current ? current.assignmentId ?? workspaceContext(current).labAssignment?.assignmentId : null);
+    const assignmentVersionId = issue?.assignmentVersionId ?? historical?.assignmentVersionId
+      ?? (current ? resolveWorkspaceAssessmentVersion(current, workspaceContext(current))?.id : null);
+    const scope = {
+      workspaceId, assignmentId, assignmentVersionId, classroomId: classroomItem.id,
+      studentEmail: issue?.studentEmail ?? current?.ownerEmail ?? historical.studentEmail,
+      evidence: issue?.evidence,
+    };
+    const selectedId = requestUrl.searchParams.get('eventId') ?? issue?.evidence[0]?.snapshotId;
+    const [assessments, runs, ledger, legacySubmissions, olderSubmissions, judgments] = await Promise.all([
+      issueDetection.listAssessments(classroomItem.id),
+      executions.list(),
+      readSubmissions(),
+      readRecords(submissionFile, initialCodePulseSubmissions),
+      readStudentSubmissions(scope.studentEmail),
+      readRecords(judgmentFile, initialJudgments),
+    ]);
+    const data = inspectStudentWork({
+      scope, workspace: current, snapshots, assessments,
+      executions: runs.filter((item) => !item.termId || item.termId === classroomItem.termId),
+      submissions: [...new Map([...olderSubmissions, ...legacySubmissions, ...ledger]
+        .filter((item) => !item.termId || item.termId === classroomItem.termId)
+        .map((item) => [item.id, item])).values()],
+      judgments, selectedEventId: selectedId,
+    });
+    if (requestUrl.searchParams.has('eventId') && !data.selectedEvent) notFound();
+    const version = assignmentVersions.find((item) => item.id === assignmentVersionId
+      && item.classroomId === classroomItem.id && item.assignmentId === assignmentId);
+    const assignment = assignments.find((item) => item.id === assignmentId && item.classroomId === classroomItem.id);
+    if (user.role === 'admin') {
+      await recordAuditLog({ actor: user.email, action: 'CODEPULSE_INSPECTION_READ',
+      target: issue?.id ?? workspaceId, details: { classroomId: classroomItem.id } });
+    }
+    sendJson(response, 200, { item: {
+      ...data, issue,
+      studentEmail: scope.studentEmail,
+      problem: { id: assignmentId ?? null, title: version?.title ?? assignment?.title ?? null,
+        versionId: assignmentVersionId ?? null, version: version?.version ?? null },
+    } });
+    return;
+  }
+
+  if (isCaseDetail && request.method === 'PATCH') {
     if (user.role !== 'lecturer') deny();
     const current = await issueDetection.getIssueCase(parts[3]);
     if (!current) notFound();
-    if (!isDsaManager(classroom(current.classroomId))) deny();
+    const classroomItem = classroom(current.classroomId);
+    if (!isDsaManager(classroomItem)) deny();
+    rejectResetBlockedTerm(classroomItem.termId);
     const body = await readRequestBody(request);
     const status = String(body.status ?? '').toUpperCase();
     if (!['RESOLVED', 'DISMISSED'].includes(status)) {
       throw apiError(400, 'INVALID_INPUT', 'Issue case status must be RESOLVED or DISMISSED.');
     }
-    const item = await issueDetection.updateIssueCaseStatus(current.id, status);
+    const item = await executions.runTermTask(classroomItem.termId, () =>
+      issueDetection.updateIssueCaseStatus(current.id, status, { reason: body.reason, actor: user.email }));
+    if (!item) notFound();
     if (!item) notFound();
     sendJson(response, 200, { item });
     return;
@@ -1886,7 +1983,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
           closeAt: mutation.assignment.closeAt,
           status: mutation.assignment.practiceWindowStatus,
         },
-      });
+    });
       return true;
     });
     sendJson(response, 200, { item: labView(mutation.lab).assignments.find((item) => item.id === currentAssignment.id) });
@@ -1901,6 +1998,29 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     sendJson(response, 200, {
       items: records.filter((item) => (!labId || item.labId === labId) && (!classroomId || item.classroomId === classroomId)),
     });
+    return;
+  }
+
+  if (parts[2] === 'classrooms' && parts[3] && parts[4] === 'labs'
+    && parts[5] && parts[6] === 'live-workspaces' && request.method === 'GET') {
+    const classroomItem = classroom(parts[3]);
+    if (!isLiveLecturer(classroomItem)) deny();
+    const lab = labs.find((item) => item.id === parts[5] && item.classroomId === classroomItem.id) ?? notFound();
+    const workspaces = await readRecords(workspaceFile, initialWorkspaces);
+    const items = workspaces.filter((workspace) => workspace.classroomId === classroomItem.id
+      && workspace.labId === lab.id
+      && memberships.some((member) => belongsToClassroom(member, classroomItem.id)
+        && normalizeEmail(member.studentEmail ?? member.userEmail) === normalizeEmail(workspace.ownerEmail)
+        && isActiveMembership(member)))
+      .map((workspace) => ({
+        workspaceId: workspace.id,
+        studentEmail: workspace.ownerEmail,
+        studentName: USERS.find((candidate) => normalizeEmail(candidate.email) === normalizeEmail(workspace.ownerEmail))?.name
+          ?? workspace.ownerEmail,
+        problemTitle: lab.assignments.find((assignment) => assignment.id === workspace.labAssignmentId)?.title ?? 'Problem',
+        connected: Boolean(liveLabOpen(lab, classroomItem) && liveDrafts.current(workspace.id)),
+      }));
+    sendJson(response, 200, { items, live: liveLabOpen(lab, classroomItem) });
     return;
   }
 
@@ -2080,6 +2200,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       });
       return latest;
     });
+    if (updated.status !== 'LIVE') liveDrafts.endLab(updated.id);
     sendJson(response, 200, { item: updated });
     return;
   }
@@ -2104,15 +2225,13 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       deny();
     }
 
-    try {
-      await recordAuditLog({
-        actor: user.email,
-        action: 'CLASSROOM_REALTIME_DASHBOARD_ACCESS',
-        target: `classroom:${item.id}`,
-        result: 'SUCCESS',
-        details: { classroomId: item.id, role: user.role },
-      });
-    } catch {}
+    await recordAuditLog({
+      actor: user.email,
+      action: 'CLASSROOM_REALTIME_DASHBOARD_ACCESS',
+      target: `classroom:${item.id}`,
+      result: 'SUCCESS',
+      details: { classroomId: item.id, role: user.role },
+    });
 
     const filterLabId = requestUrl.searchParams.get('labId');
     const filterProblemId = requestUrl.searchParams.get('problemId') || requestUrl.searchParams.get('assignmentId');
@@ -2120,14 +2239,8 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const allWorkspaces = await readRecords(workspaceFile, initialWorkspaces);
     const allSnapshots = await readRecords(snapshotFile, initialSnapshots);
     const alerts = await getAlerts({ classroomId: item.id });
-    let assessments = [];
-    let issueCases = [];
-    try {
-      assessments = await issueDetection.listAssessments(item.id);
-    } catch {}
-    try {
-      issueCases = await issueDetection.listIssueCases(item.id);
-    } catch {}
+    const assessments = await issueDetection.listAssessments(item.id);
+    const issueCases = await issueDetection.listIssueCases(item.id);
 
     const classroomMembers = memberships.filter((member) =>
       (belongsToClassroom(member, item.id) || belongsToClassroom(member, membershipClassroomId(item.id)))
@@ -2149,13 +2262,19 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
         studentWorkspaces = studentWorkspaces.filter((ws) => ws.assignmentId === filterProblemId);
       }
 
-      studentWorkspaces.sort((a, b) => {
-        const timeA = new Date(a.updatedAt || a.executionResult?.finishedAt || 0).getTime();
-        const timeB = new Date(b.updatedAt || b.executionResult?.finishedAt || 0).getTime();
-        return timeB - timeA;
-      });
+      const liveDraftsByWorkspace = new Map(
+        studentWorkspaces.map((workspace) => [workspace.id, liveDrafts.current(workspace.id)]),
+      );
+      const workspaceActivityTime = (workspace) => Math.max(
+        Date.parse(workspace.updatedAt ?? '') || 0,
+        Date.parse(workspace.executionResult?.finishedAt ?? '') || 0,
+        Date.parse(workspace.executionResult?.startedAt ?? '') || 0,
+        liveDraftsByWorkspace.get(workspace.id)?.lastSeenAt ?? 0,
+      );
+      studentWorkspaces.sort((a, b) => workspaceActivityTime(b) - workspaceActivityTime(a));
 
       const activeWorkspace = studentWorkspaces[0] ?? null;
+      const liveDraft = activeWorkspace ? liveDraftsByWorkspace.get(activeWorkspace.id) : null;
 
       let activeProblem = null;
       let practiceMode = 'OUTSIDE';
@@ -2191,22 +2310,38 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
 
       const studentAlert = alerts.find((a) => normalizeEmail(a.studentEmail) === studentEmail && a.status === 'ACTIVE');
 
-      const studentAssessment = assessments.find((a) => a.workspaceId === activeWorkspace?.id || normalizeEmail(a.studentEmail) === studentEmail);
-      const studentIssueCase = issueCases.find((c) => (c.workspaceId === activeWorkspace?.id || normalizeEmail(c.studentEmail) === studentEmail) && c.status === 'OPEN');
+      const studentAssessments = assessments.filter((assessment) =>
+        normalizeEmail(assessment.studentEmail) === studentEmail);
+      const studentAssessment = activeWorkspace
+        ? studentAssessments.find((assessment) => assessment.workspaceId === activeWorkspace.id)
+        : studentAssessments[0];
+      const studentIssueCases = issueCases.filter((issueCase) =>
+        normalizeEmail(issueCase.studentEmail) === studentEmail
+        && ['ACTIVE', 'OPEN'].includes(issueCase.status));
+      const studentIssueCase = studentIssueCases.find((issueCase) =>
+        issueCase.workspaceId === activeWorkspace?.id) ?? studentIssueCases[0];
       let aiStatus = 'UNEVALUATED';
       if (studentAlert || studentIssueCase) {
         aiStatus = 'ACTIVE_ALERT';
       } else if (studentAssessment?.state === 'FAILED' || studentAssessment?.resultCode === 'INTERNAL_ERROR' || studentAssessment?.resultCode === 'TIMEOUT') {
         aiStatus = 'AI_ERROR';
-      } else if (studentAssessment?.state === 'COMPLETED' && studentAssessment?.resultCode === 'NO_ISSUES') {
+      } else if (studentAssessment?.state === 'EVALUATED'
+        || (studentAssessment?.state === 'COMPLETED' && studentAssessment?.resultCode === 'NO_ISSUES')) {
         aiStatus = 'NO_ISSUES';
-      } else {
-        aiStatus = 'UNEVALUATED';
       }
 
-      const lastActivityAt = activeWorkspace?.updatedAt ?? activeWorkspace?.executionResult?.finishedAt ?? member.enrolledAt ?? null;
-      const idleMinutes = lastActivityAt ? Math.max(0, Math.floor((Date.now() - new Date(lastActivityAt).getTime()) / 60000)) : null;
+      const activityTimestamps = [
+        liveDraft?.lastSeenAt ?? 0,
+        Date.parse(activeWorkspace?.updatedAt ?? '') || 0,
+        Date.parse(activeWorkspace?.executionResult?.finishedAt ?? '') || 0,
+        Date.parse(activeWorkspace?.executionResult?.startedAt ?? '') || 0,
+        Date.parse(member.enrolledAt ?? '') || 0,
+      ];
+      const lastActivityTime = Math.max(...activityTimestamps);
+      const lastActivityAt = lastActivityTime > 0 ? new Date(lastActivityTime).toISOString() : null;
+      const idleMinutes = lastActivityAt ? Math.max(0, Math.floor((Date.now() - lastActivityTime) / 60000)) : null;
       const isStale = idleMinutes === null || idleMinutes >= 10;
+      const isConnected = Boolean(liveDraft);
 
       return {
         studentId: member.studentId ?? member.id,
@@ -2230,19 +2365,25 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
           createdAt: studentAlert.createdAt,
           consecutiveFailures: studentAlert.details?.consecutiveCount ?? null,
         } : null,
+        activeIssueCase: studentIssueCase ? {
+          id: studentIssueCase.id,
+          problemType: studentIssueCase.problemType?.name ?? studentIssueCase.problemTypeId,
+          createdAt: studentIssueCase.createdAt,
+        } : null,
         aiStatus,
         lastActivityAt,
         idleMinutes,
         isStale,
+        isConnected,
         practiceMode,
       };
     });
 
     const summary = {
       totalStudents: studentList.length,
-      activeCount: studentList.filter((s) => !s.isStale && s.milestone !== 'NOT_STARTED').length,
+      activeCount: studentList.filter((s) => !s.isStale && (s.isConnected || s.milestone !== 'NOT_STARTED')).length,
       staleCount: studentList.filter((s) => s.isStale).length,
-      alertCount: studentList.filter((s) => s.activeAlert !== null).length,
+      alertCount: studentList.filter((s) => s.aiStatus === 'ACTIVE_ALERT').length,
       submittedCount: studentList.filter((s) => s.milestone === 'SUBMITTED').length,
       lastRefreshedAt: new Date().toISOString(),
     };
@@ -2834,6 +2975,93 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   
+  if (parts[2] === 'workspaces' && parts[3] && parts[4] === 'live-draft') {
+    const { workspace, classroomItem, lab, open } = await liveWorkspaceContext(parts[3]);
+    const isOwner = user.role === 'student' && normalizeEmail(user.email) === normalizeEmail(workspace.ownerEmail);
+    const isViewer = isLiveLecturer(classroomItem);
+    if (!isOwner && !isViewer) deny();
+    const action = parts[5];
+    if (request.method === 'GET' && action === 'events') {
+      if (!isViewer) deny();
+      if (!open) throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+      response.writeHead(200, {
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Origin': CORS_ORIGIN,
+        'Cache-Control': 'no-store, no-transform',
+        Connection: 'keep-alive',
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'X-Accel-Buffering': 'no',
+      });
+      response.flushHeaders?.();
+      const sendEvent = (event) => {
+        if (response.destroyed || response.writableEnded) return;
+        const { draft, ...rest } = event;
+        const payload = draft
+          ? { ...rest, draft: { sourceCode: draft.sourceCode, revision: draft.revision, updatedAt: draft.updatedAt } }
+          : rest;
+        response.write(`event: ${event.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+        if (event.type === 'ended') response.end();
+      };
+      const unsubscribe = liveDrafts.subscribe(workspace.id, sendEvent);
+      const initial = liveDrafts.current(workspace.id);
+      sendEvent(initial ? { type: 'draft', draft: initial } : { type: 'disconnected' });
+      let checking = false;
+      const heartbeat = setInterval(async () => {
+        if (checking || response.destroyed || response.writableEnded) return;
+        checking = true;
+        try {
+          const latest = await liveWorkspaceContext(workspace.id);
+          if (!latest.open || !isLiveLecturer(latest.classroomItem)) {
+            liveDrafts.end(workspace.id, latest.open ? 'forbidden' : 'lab-ended');
+            sendEvent({ type: 'ended', reason: latest.open ? 'forbidden' : 'lab-ended' });
+            response.end();
+            return;
+          }
+          liveDrafts.current(workspace.id);
+          response.write(': keep-alive\n\n');
+        } catch {
+          sendEvent({ type: 'ended', reason: 'unavailable' });
+          response.end();
+        } finally {
+          checking = false;
+        }
+      }, 2_000);
+      heartbeat.unref?.();
+      response.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+      return;
+    }
+    if (!isOwner || request.method !== 'POST' || !['', 'heartbeat', 'leave'].includes(action ?? '')) deny();
+    const body = await readRequestBody(request);
+    const publisherId = String(body.publisherId ?? '');
+    if (!/^[A-Za-z0-9-]{8,80}$/.test(publisherId)) {
+      throw apiError(400, 'INVALID_PUBLISHER', 'publisherId is invalid.');
+    }
+    if (action === 'leave') {
+      liveDrafts.leave(workspace.id, publisherId);
+      sendJson(response, 200, { connected: false });
+      return;
+    }
+    if (!open) {
+      liveDrafts.end(workspace.id, 'lab-ended');
+      throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+    }
+    if (action === 'heartbeat') {
+      const connected = liveDrafts.heartbeat(workspace.id, publisherId);
+      sendJson(response, 200, { connected });
+      return;
+    }
+    if (typeof body.sourceCode !== 'string') throw apiError(400, 'INVALID_INPUT', 'sourceCode must be a string.');
+    if (body.sourceCode.length > MAX_SOURCE_CODE_LENGTH) {
+      throw apiError(413, 'SOURCE_CODE_TOO_LARGE', 'Source code is too large.');
+    }
+    const draft = liveDrafts.publish(workspace.id, publisherId, body.sourceCode, body.claim === true);
+    if (!draft) throw apiError(409, 'LIVE_PUBLISHER_REPLACED', 'Another tab is sharing this workspace.');
+    liveDrafts.tagLab(workspace.id, lab.id);
+    liveDrafts.tagOwner(workspace.id, classroomItem.id, normalizeEmail(workspace.ownerEmail));
+    sendJson(response, 200, { revision: draft.revision, updatedAt: draft.updatedAt, connected: true });
+    return;
+  }
+
   if (parts[2] === 'workspaces' && parts[3] && parts[4] === 'status' && request.method === 'GET') {
     if (user.role === 'admin') deny();
     const workspaces = await readRecords(workspaceFile, initialWorkspaces);
@@ -3360,6 +3588,9 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       stored.updatedAt = timestamp;
       return stored;
     });
+    if (requestedStatus === 'revoked') {
+      liveDrafts.endStudent(updated.classroomId, normalizeEmail(updated.studentEmail ?? updated.userEmail));
+    }
     sendJson(response, 200, { item: updated });
     return;
   }
