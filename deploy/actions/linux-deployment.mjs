@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { publicRootUrl } from './deployment-lib.mjs';
 import { startQuickTunnel } from './quick-tunnel.mjs';
 import { retry } from './retry.mjs';
+import { requestOk } from './http-health.mjs';
 import { verifyDatabaseHealth } from '../database/health.mjs';
 
 const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
@@ -144,30 +145,6 @@ function runSetup(step) {
   });
 }
 
-async function requestOk(url, attempts = 8) {
-  return retry(async () => {
-    const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) {
-      const error = new Error(`HTTP ${response.status} at ${url}`);
-      error.retryable = [408, 429].includes(response.status) || response.status >= 500;
-      throw error;
-    }
-    if (new URL(response.url).protocol !== 'https:' && url.startsWith('https://')) {
-      const error = new Error(`Unexpected non-HTTPS redirect for ${url}`);
-      error.retryable = false;
-      throw error;
-    }
-  }, {
-    attempts,
-    initialDelayMs: 500,
-    maxDelayMs: 4_000,
-    shouldRetry: (error) => error.retryable !== false,
-    onRetry: (error, attempt, delayMs) => {
-      console.warn(`Health check failed (${error.message}); retrying in ${delayMs} ms (${attempt}/${attempts}).`);
-    },
-  });
-}
-
 function appendOutput(name, value) {
   const output = process.env.GITHUB_OUTPUT;
   if (!output) throw new Error('GitHub Actions did not provide GITHUB_OUTPUT.');
@@ -176,7 +153,7 @@ function appendOutput(name, value) {
 
 async function verifyLocal() {
   for (const route of ['/api/health', '/', '/git/', '/observation/grafana/api/health']) {
-    await requestOk(baseUrl + route, route === '/observation/grafana/api/health' ? 12 : 8);
+    await requestOk(baseUrl + route, { attempts: route === '/observation/grafana/api/health' ? 12 : 8 });
   }
   await verifyDatabaseHealth(baseUrl);
   console.log(`Local ${deployment} services passed health checks at ${baseUrl}.`);
@@ -192,7 +169,9 @@ async function verifyPublic() {
   publicRootUrl(origin);
   for (const route of ['/', '/api/health', '/git', '/git/', '/git/api/v1/version',
     '/observation/grafana/api/health']) {
-    await requestOk(origin + route, 10);
+    // Quick Tunnel DNS can remain negatively cached after the URL is issued.
+    // Wait through a bounded propagation window and report the network cause.
+    await requestOk(origin + route, { attempts: 45, initialDelayMs: 1_000, maxDelayMs: 8_000 });
   }
   await verifyDatabaseHealth(origin);
   console.log(`Public ${deployment} application and Gitea passed HTTPS checks at ${origin}.`);
