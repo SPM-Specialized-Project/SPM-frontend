@@ -41,6 +41,7 @@ import { GradingResult } from './grading-result';
 import { IssueCasesPanel } from './issue-cases-panel';
 import { LabSessionManagement } from './lab-session-management';
 import { MonacoCodeEditor } from './monaco-code-editor';
+import { RealtimeClassroomDashboard } from './realtime-classroom-dashboard';
 import { SandboxRunControls } from './sandbox-run-controls';
 
 type DsaLabManagementProps = {
@@ -1806,6 +1807,9 @@ export function DsaLabManagement({
               <p className="mt-3 text-sm text-gray-600">Select a term to review its reset status and audit.</p>
             )}
           </section>
+        )}
+        {(role === 'lecturer' || role === 'admin') && assignmentClassroomId && (
+          <RealtimeClassroomDashboard classroomId={assignmentClassroomId} />
         )}
         {['lecturer', 'admin'].includes(role) && assignmentClassroomId && (
           <IssueCasesPanel
