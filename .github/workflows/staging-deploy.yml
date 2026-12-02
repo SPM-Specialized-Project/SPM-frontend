@@ -102,7 +102,7 @@ jobs:
       - name: Test staging deployment configuration
         run: npm run deploy:test
 
-      - name: Configure staging services and Gitea
+      - name: Configure staging services, application database and Gitea
         env:
           RUNNER_SUDO_PASSWORD: ${{ secrets.RUNNER_SUDO_PASSWORD }}
           GITEA_ADMIN_PASSWORD: ${{ secrets.GITEA_ADMIN_PASSWORD }}

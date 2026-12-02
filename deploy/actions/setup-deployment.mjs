@@ -1,3 +1,5 @@
+import { installDeploymentRuntime } from '../database/runtime.mjs';
+import { provisionApplicationDatabase } from '../database/provision.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -108,12 +110,19 @@ async function setup(config) {
   run('bash', [deployment.installer], {
     env: { ...process.env, RUNNER_USER: config.runnerUser, SPM_SKIP_PACKAGE_INSTALL: havePackages ? '1' : '0' },
   });
-  const runtimeDirectory = deployment.appRoot + '/runtime';
-  mkdirSync(runtimeDirectory, { recursive: true, mode: 0o755 });
-  const runtimeTemporary = runtimeDirectory + '/node.tmp-' + randomUUID();
-  copyFileSync(process.execPath, runtimeTemporary);
-  chmodSync(runtimeTemporary, 0o755);
-  renameSync(runtimeTemporary, runtimeDirectory + '/node');
+  const runtime = installDeploymentRuntime(deployment.appRoot);
+  const runtimeDirectory = runtime.directory;
+  atomicWrite(backendEnvironment, updateEnvironment(readFileSync(backendEnvironment, 'utf8'), {
+    SPM_DEPLOY_NPM_CLI: runtime.npmCli,
+  }), 0o640);
+  provisionApplicationDatabase({ deployment, repo, run, atomicWrite, redactions });
+  const cutoverDropIn = '/etc/systemd/system/' + deployment.backendUnit + '.d';
+  mkdirSync(cutoverDropIn, { recursive: true });
+  atomicWrite(path.join(cutoverDropIn, 'cutover.conf'),
+    '[Service]\nExecStartPre=/bin/sh -c "test ! -e ' + deployment.appRoot
+    + '/shared/database-cutover.lock || test -f ' + deployment.appRoot
+    + '/current/backend/repositories/postgres.mjs"\n', 0o644);
+
   const backendUnit = '/etc/systemd/system/' + deployment.backendUnit;
   atomicWrite(backendUnit, readFileSync(backendUnit, 'utf8')
     .replace('Environment=PATH=', 'Environment=PATH=' + runtimeDirectory + ':'), 0o644);

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { publicRootUrl } from './deployment-lib.mjs';
 import { startQuickTunnel } from './quick-tunnel.mjs';
 import { retry } from './retry.mjs';
+import { verifyDatabaseHealth } from '../database/health.mjs';
 
 const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -177,6 +178,7 @@ async function verifyLocal() {
   for (const route of ['/api/health', '/', '/git/', '/observation/grafana/api/health']) {
     await requestOk(baseUrl + route, route === '/observation/grafana/api/health' ? 12 : 8);
   }
+  await verifyDatabaseHealth(baseUrl);
   console.log(`Local ${deployment} services passed health checks at ${baseUrl}.`);
 }
 
@@ -192,6 +194,7 @@ async function verifyPublic() {
     '/observation/grafana/api/health']) {
     await requestOk(origin + route, 10);
   }
+  await verifyDatabaseHealth(origin);
   console.log(`Public ${deployment} application and Gitea passed HTTPS checks at ${origin}.`);
 }
 
@@ -218,6 +221,7 @@ try {
       timeout: 1_800_000,
       retryDelayMs: 2_000,
     });
+    run('npm', ['ci', '--prefix', 'backend']);
     run('npm', ['run', 'backend:test'], { timeout: 1_800_000 });
   } else if (phase === 'setup') {
     await assertDebian13Host();

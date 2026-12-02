@@ -1,0 +1,27 @@
+name: Debian Runner Validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: debian-runner-database-validation
+  cancel-in-progress: false
+jobs:
+  debian-runner:
+    name: Validate automated database release on Debian runner
+    runs-on: [self-hosted, linux, x64, debian-13]
+    timeout-minutes: 25
+    env:
+      SPM_DATABASE_VALIDATION_PROJECT: spm-db-validation-${{ github.run_id }}-${{ github.run_attempt }}-runner
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check actual Debian host, systemd and Docker permissions
+        run: node deploy/actions/linux-deployment.mjs host-check
+      - name: Exercise sudo release preparation and PostgreSQL cutover in disposable Debian 13
+        run: node deploy/test/run-database-harness.mjs
+      - name: Clean up only the disposable validation project
+        if: always()
+        run: node deploy/test/run-database-harness.mjs --cleanup

@@ -1,3 +1,5 @@
+import { withRepositoryRequest, fixtureMode } from './repositories/index.mjs';
+import { databasePool } from './repositories/postgres.mjs';
 import { PORT } from './config.mjs';
 import {
   COURSE_CATALOG,
@@ -218,7 +220,7 @@ const membershipListResponse = (items, classroomId, viewerRole, viewerEmail) => 
   },
 });
 
-async function handleRequest(request, response) {
+async function routeRequest(request, response) {
   if (request.method === 'OPTIONS') {
     sendJson(response, 204, {});
     return;
@@ -228,7 +230,8 @@ async function handleRequest(request, response) {
   const parts = requestUrl.pathname.split('/').filter(Boolean);
 
   if (request.method === 'GET' && requestUrl.pathname === '/api/health') {
-    sendJson(response, 200, { ok: true, service: 'spm-backend' });
+    if (!fixtureMode) await databasePool().query('SELECT 1 FROM spm.schema_migrations LIMIT 1');
+    sendJson(response, 200, { ok: true, service: 'spm-backend', storage: fixtureMode ? 'test-fixtures' : 'postgresql' });
     return;
   }
 
@@ -242,14 +245,14 @@ async function handleRequest(request, response) {
     if (user.status !== 'ACTIVE') throw apiError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa hoặc không được phép truy cập!');
 
     sendJson(response, 200, {
-      accessToken: createSession(user),
+      accessToken: await createSession(user),
       user: createUser(user),
       role: normalizeRole(user.role),
     });
     return;
   }
 
-  const currentUser = getSessionUser(request, USERS);
+  const currentUser = await getSessionUser(request, USERS);
   if (!currentUser) throw apiError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
   if (currentUser.status !== 'ACTIVE') throw apiError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa hoặc không được phép truy cập!');
   if (request.method === 'GET' && requestUrl.pathname === '/api/auth/me') {
@@ -883,5 +886,7 @@ async function handleRequest(request, response) {
 
   throw apiError(404, 'NOT_FOUND', 'Không tìm thấy API endpoint.');
 }
+
+const handleRequest = (request, response) => withRepositoryRequest(() => routeRequest(request, response));
 
 export { handleRequest };

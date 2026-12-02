@@ -1,0 +1,19 @@
+services:
+  application-db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SPM_DB_USER:-spm}
+      POSTGRES_DB: ${SPM_DB_NAME:-spm_staging}
+      POSTGRES_PASSWORD: ${SPM_DB_PASSWORD:?Set SPM_DB_PASSWORD in the host environment}
+    ports:
+      - "127.0.0.1:${SPM_DB_PORT:-55433}:5432"
+    volumes:
+      - application-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  application-db:

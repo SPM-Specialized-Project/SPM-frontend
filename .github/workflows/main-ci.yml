@@ -57,6 +57,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
       - name: Build isolated code runner
         run: docker buildx build --load -t codepulse-sandbox:1 deploy/sandbox
 
@@ -127,11 +130,14 @@ jobs:
           npm run build
         working-directory: frontend
 
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
       - name: Build isolated code runner on deployment host
         shell: bash
         run: node deploy/actions/linux-deployment.mjs build-sandbox
 
-      - name: Configure main services and shared Gitea
+      - name: Configure main services, application database and shared Gitea
         env:
           RUNNER_SUDO_PASSWORD: ${{ secrets.RUNNER_SUDO_PASSWORD }}
           GITEA_ADMIN_PASSWORD: ${{ secrets.GITEA_ADMIN_PASSWORD }}

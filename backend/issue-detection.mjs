@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { issueStateRepository } from './repositories/index.mjs';
 import path from 'node:path';
 
 import { defaultOllamaEndpoint } from './ollama-endpoint.mjs';
@@ -85,53 +85,7 @@ function updateCaseGroup(state, issueCase, updatedAt) {
   }
 }
 
-function createStateStore(file) {
-  let queue = Promise.resolve();
-  const readState = async () => {
-    await mkdir(path.dirname(file), { recursive: true });
-    try {
-      const value = JSON.parse(await readFile(file, 'utf8'));
-      if (!value || !Array.isArray(value.assessments) || !Array.isArray(value.issueCases)) {
-        throw new Error(`Invalid issue detection store: ${file}`);
-      }
-      return {
-        ...initialState(),
-        ...value,
-        caseEvidence: Array.isArray(value.caseEvidence) ? value.caseEvidence : [],
-        problemTypes: Array.isArray(value.problemTypes) ? value.problemTypes : structuredClone(APPROVED_PROBLEM_TYPES),
-        caseTests: Array.isArray(value.caseTests) ? value.caseTests : [],
-        notificationReads: Array.isArray(value.notificationReads) ? value.notificationReads : [],
-        issueGroups: Array.isArray(value.issueGroups) ? value.issueGroups : [],
-        groupMembers: Array.isArray(value.groupMembers) ? value.groupMembers : [],
-        acceptedSubmissions: Array.isArray(value.acceptedSubmissions) ? value.acceptedSubmissions : [],
-      };
-    } catch (error) {
-      if (error?.code !== 'ENOENT') throw error;
-      const state = initialState();
-      await writeFile(file, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-      return state;
-    }
-  };
-  const enqueue = (operation) => {
-    const result = queue.then(operation);
-    queue = result.then(() => undefined, () => undefined);
-    return result;
-  };
-  const read = () => enqueue(readState);
-  const mutate = (callback) => enqueue(async () => {
-      const state = await readState();
-      const value = await callback(state);
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-        await rename(temporary, file);
-      } finally {
-        await rm(temporary, { force: true });
-      }
-      return value;
-    });
-  return { read, mutate };
-}
+const createStateStore = (file) => issueStateRepository(file, initialState);
 const DEFAULT_OLLAMA_MODEL = 'qwen3:4b';
 const DEFAULT_OLLAMA_ENDPOINT = defaultOllamaEndpoint();
 const DEFAULT_COLIBRI_ENDPOINT = 'http://127.0.0.1:8000/v1/chat/completions';
