@@ -68,16 +68,34 @@ jobs:
       runner_ready: ${{ needs.promotion-source.result == 'success' }}
     secrets: inherit
 
-  e2e-remote:
-    name: E2E (test-E2E runner)
+  e2e-suites:
+    name: Debian E2E suites
     needs:
       - promotion-source
       - deploy-staging
     if: >-
       needs.promotion-source.result == 'success' &&
       needs.deploy-staging.result == 'success'
-    uses: SPM-Specialized-Project/test-E2E/.github/workflows/run-from-spm.yml@f7634d594b3b04f987df257ceabf5ea1cde6bc79
+    uses: SPM-Specialized-Project/test-E2E/.github/workflows/run-from-spm.yml@b65d08ff9c1b8b6498ad8f8abeb9801df4341ee4
     with:
       base_url: ${{ needs.deploy-staging.outputs.public_url }}
       app_ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      tests_ref: f7634d594b3b04f987df257ceabf5ea1cde6bc79
+      tests_ref: b65d08ff9c1b8b6498ad8f8abeb9801df4341ee4
+
+  e2e-remote:
+    name: E2E (test-E2E runner)
+    needs: [promotion-source, deploy-staging, e2e-suites]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful deployment and every E2E suite
+        env:
+          PROMOTION_RESULT: ${{ needs.promotion-source.result }}
+          DEPLOY_RESULT: ${{ needs.deploy-staging.result }}
+          E2E_RESULT: ${{ needs.e2e-suites.result }}
+        run: |
+          if [[ "$PROMOTION_RESULT" != 'success' || "$DEPLOY_RESULT" != 'success' || "$E2E_RESULT" != 'success' ]]; then
+            echo "::error::Staging gate failed (promotion=$PROMOTION_RESULT, deploy=$DEPLOY_RESULT, E2E=$E2E_RESULT)."
+            exit 1
+          fi
+          echo 'Staging deployment and every E2E suite passed.'
