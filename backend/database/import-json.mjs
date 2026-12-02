@@ -64,13 +64,72 @@ export function validateImport(data) {
   }
   return errors;
 }
+
+// Older JSON deployments allowed a draft assignment to be deleted while its
+// already-published versions remained as immutable history. PostgreSQL keeps
+// the assignment/version relationship, so restore an archived tombstone parent
+// in the import snapshot instead of discarding that history or re-publishing it.
+export function repairLegacyAssignmentParents(data) {
+  if (!Array.isArray(data.assignments) || !Array.isArray(data.assignmentVersions)) return [];
+
+  const assignmentIds = new Set(data.assignments.map((item) => String(item.id)));
+  const classroomIds = new Set((data.classrooms ?? []).map((item) => String(item.id)));
+  const versionsByAssignment = new Map();
+  for (const version of data.assignmentVersions) {
+    if (version.assignmentId == null || version.assignmentId === '') continue;
+    const assignmentId = String(version.assignmentId);
+    if (assignmentIds.has(assignmentId)) continue;
+    const versions = versionsByAssignment.get(assignmentId) ?? [];
+    versions.push(version);
+    versionsByAssignment.set(assignmentId, versions);
+  }
+
+  const recovered = [];
+  for (const [assignmentId, versions] of [...versionsByAssignment.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const sourceClassrooms = [...new Set(versions.map((item) => item.classroomId).filter((value) => value != null && value !== '').map(String))];
+    if (sourceClassrooms.length !== 1 || !classroomIds.has(sourceClassrooms[0])) continue;
+
+    const ordered = [...versions].sort((left, right) => {
+      const versionOrder = (Number(right.version) || 0) - (Number(left.version) || 0);
+      if (versionOrder) return versionOrder;
+      const leftDate = String(left.publishedAt ?? left.updatedAt ?? left.createdAt ?? '');
+      const rightDate = String(right.publishedAt ?? right.updatedAt ?? right.createdAt ?? '');
+      return rightDate.localeCompare(leftDate) || String(left.id ?? '').localeCompare(String(right.id ?? ''));
+    });
+    const latest = ordered[0];
+    const parent = {
+      id: assignmentId,
+      classroomId: sourceClassrooms[0],
+      title: typeof latest.title === 'string' && latest.title.trim() ? latest.title : `Archived assignment ${assignmentId}`,
+      status: 'ARCHIVED',
+      legacyDeleted: true,
+      legacyRecovery: {
+        reason: 'assignment-parent-missing-with-retained-versions',
+        versionIds: ordered.map((item) => item.id).filter((id) => id != null).map(String),
+      },
+    };
+    const runtime = latest.runtime ?? latest.language;
+    if (typeof runtime === 'string' && runtime) parent.runtime = runtime;
+    const createdAt = latest.createdAt ?? latest.publishedAt;
+    if (typeof createdAt === 'string' && createdAt) parent.createdAt = createdAt;
+    const updatedAt = latest.updatedAt ?? latest.publishedAt;
+    if (typeof updatedAt === 'string' && updatedAt) parent.updatedAt = updatedAt;
+
+    data.assignments.push(parent);
+    assignmentIds.add(assignmentId);
+    recovered.push(parent);
+  }
+  return recovered;
+}
+
 export async function importLegacy(data) {
+  const repairedAssignments = repairLegacyAssignmentParents(data);
   const errors = validateImport(data);
   if (errors.length) throw new Error(`Import rejected:\n${errors.join('\n')}`);
   const digest = createHash('sha256').update(JSON.stringify(data)).digest('hex');
   return unitOfWork(async (client) => {
     const marker = `json-import-${digest}`;
-    if ((await client.query('SELECT 1 FROM spm.schema_migrations WHERE version=$1', [marker])).rowCount) return { alreadyImported: true, digest };
+    if ((await client.query('SELECT 1 FROM spm.schema_migrations WHERE version=$1', [marker])).rowCount) return { alreadyImported: true, digest, repairedAssignments };
     for (const name of Object.keys(models)) {
       if ((await repository(name).read()).length) throw new Error(`Target is not empty (${name}); import into a fresh database.`);
     }
@@ -84,7 +143,7 @@ export async function importLegacy(data) {
       }
     }
     await client.query('INSERT INTO spm.schema_migrations(version) VALUES ($1)', [marker]);
-    return { alreadyImported: false, digest };
+    return { alreadyImported: false, digest, repairedAssignments };
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
@@ -92,8 +151,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const directory = process.argv[2];
     if (!directory) throw new Error('Usage: node database/import-json.mjs <data-directory> [--apply]');
     const data = await loadLegacyDirectory(path.resolve(directory));
+    const repairedAssignments = repairLegacyAssignmentParents(data);
     const errors = validateImport(data);
-    console.log(JSON.stringify({ counts: Object.fromEntries(Object.entries(data).map(([key, rows]) => [key, rows.length])), errors }, null, 2));
+    console.log(JSON.stringify({ counts: Object.fromEntries(Object.entries(data).map(([key, rows]) => [key, rows.length])), repairedAssignments, errors }, null, 2));
     if (errors.length) process.exitCode = 1;
     else if (process.argv.includes('--apply')) console.log(await importLegacy(data));
     else console.log('Preflight only. Use --apply after reviewing the report.');

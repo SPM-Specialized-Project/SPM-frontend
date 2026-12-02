@@ -2839,6 +2839,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const studentPreview = requestUrl.searchParams.get('view') === 'student';
     const visibleAssignments = assignments
       .filter((assignment) => assignment.classroomId === item.id)
+      .filter((assignment) => assignment.legacyDeleted !== true)
       .filter((assignment) => (!studentPreview && user.role !== 'student') || assignment.status === 'PUBLISHED')
       .map((assignment) => publicAssignment(assignment, studentPreview || user.role === 'student' ? 'student' : user.role));
     sendJson(response, 200, { items: visibleAssignments });
@@ -2867,6 +2868,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const body = await readRequestBody(request);
     const referenceSolution = typeof body.referenceSolution === 'string'
       ? body.referenceSolution.trim()
@@ -2895,6 +2897,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canAccessClass(classroomItem)) deny();
     const assignment = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (assignment.legacyDeleted === true) notFound();
     if (user.role === 'student' && assignment.status !== 'PUBLISHED') notFound();
     sendJson(response, 200, { item: publicAssignment(assignment, user.role) });
     return;
@@ -2904,6 +2907,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const body = await readRequestBody(request);
     const patch = normalizeAssignmentPatch(body.patch ?? body);
     const updated = { ...current, ...patch, classroomId: current.classroomId, status: current.status };
@@ -2967,11 +2971,17 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     await mutate(assignmentFile, initialAssignments, (records) => {
       const index = records.findIndex((record) => record.id === current.id);
       if (index < 0) notFound();
-      records.splice(index, 1);
-      return true;
+      const hasPublishedHistory = assignmentVersions.some((version) => version.assignmentId === current.id);
+      if (!hasPublishedHistory) {
+        records.splice(index, 1);
+        return true;
+      }
+      records[index] = { ...records[index], status: 'ARCHIVED', legacyDeleted: true };
+      return records[index];
     });
     sendJson(response, 200, { deleted: true, item: current });
     return;
@@ -2981,6 +2991,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const errors = validatePublishableAssignment(current);
     if (Object.keys(errors).length > 0) throw validationError(apiError, errors);
     if (current.status === 'PUBLISHED') {

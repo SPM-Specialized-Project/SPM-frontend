@@ -14,6 +14,9 @@ try {
     const hasLegacyFiles = (await readdir(directory)).some((entry) => entry.endsWith('.json') || entry === 'codepulse-student-submissions');
     const data = !hasLegacyFiles && policy === 'demo-if-empty' ? demoData() : await loadLegacyDirectory(directory);
     const result = await importLegacy(data);
+    if (result.repairedAssignments?.length) {
+      console.log(`Recovered ${result.repairedAssignments.length} deleted assignments as archived history parents; assignment versions preserved.`);
+    }
     console.log(`Application database initialized (${hasLegacyFiles ? 'legacy snapshot' : policy === 'demo-if-empty' ? 'explicit demo policy' : 'empty host'}; digest ${result.digest}).`);
   }
 } finally { await closeDatabase(); }
