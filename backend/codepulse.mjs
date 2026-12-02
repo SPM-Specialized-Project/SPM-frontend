@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readRecords as repositoryRead, mutateRecords } from './repositories/index.mjs';
+import { readStudentLedger, readAllStudentLedgers, saveStudentLedger, purgeStudentLedgers } from './repositories/student-ledgers.mjs';
 import { runSandbox } from './sandbox.mjs';
 import { createExecutionQueue } from './executions.mjs';
 import { evaluateExecutionAlert, getAlerts } from './alerts.mjs';
@@ -10,17 +11,14 @@ import {
   studentJudgmentView,
 } from './grading.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import path from 'node:path';
 
 import {
-  DATA_DIRECTORY,
   MEMBERSHIPS_FILE,
   TERMS_FILE,
   CLASSROOMS_FILE,
   ASSIGNMENTS_FILE,
   LABS_FILE,
   ASSIGNMENT_VERSIONS_FILE,
-  STUDENT_SUBMISSIONS_DIRECTORY,
   CODEPULSE_SUBMISSIONS_FILE,
   CODEPULSE_ACTIVITIES_FILE,
   PRACTICE_WINDOW_AUDIT_FILE,
@@ -54,7 +52,6 @@ import {
 } from './data/seeds.mjs';
 import { mutateSubmissions, readSubmissions } from './data/storage.mjs';
 
-const directory = DATA_DIRECTORY;
 const termFile = TERMS_FILE;
 const classroomFile = CLASSROOMS_FILE;
 const membershipFile = MEMBERSHIPS_FILE;
@@ -64,7 +61,6 @@ const initialSnapshots = [];
 const assignmentFile = ASSIGNMENTS_FILE;
 const labFile = LABS_FILE;
 const assignmentVersionFile = ASSIGNMENT_VERSIONS_FILE;
-const studentSubmissionsDirectory = STUDENT_SUBMISSIONS_DIRECTORY;
 const submissionFile = CODEPULSE_SUBMISSIONS_FILE;
 const activityFile = CODEPULSE_ACTIVITIES_FILE;
 const practiceWindowAuditFile = PRACTICE_WINDOW_AUDIT_FILE;
@@ -183,55 +179,14 @@ const initialWorkspaces = [
   { id: 'workspace-2', classroomId: 'class-1', assignmentId: 'problem-1', termId: 'term-2026-1', ownerEmail: 'student2@gmail.com', sourceCode: 'print("Private")', revision: 0 },
 ];
 
-let mutationQueue = Promise.resolve();
-
 async function readRecords(file, initial) {
-  await mkdir(directory, { recursive: true });
-  try {
-    const records = JSON.parse(await readFile(file, 'utf8'));
-    if (!Array.isArray(records)) throw new Error(`Invalid data file: ${file}`);
-    return file === membershipFile ? normalizeCourse13Memberships(records) : records;
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    await writeFile(file, `${JSON.stringify(initial, null, 2)}\n`, 'utf8');
-    const records = structuredClone(initial);
-    return file === membershipFile ? normalizeCourse13Memberships(records) : records;
-  }
+  const records = await repositoryRead(file, initial);
+  return file === membershipFile ? normalizeCourse13Memberships(records) : records;
 }
-
-function mutate(file, initial, callback, { durable = false } = {}) {
-  const result = mutationQueue.then(async () => {
-    const records = await readRecords(file, initial);
-    const value = callback(records);
-    const serialized = `${JSON.stringify(records, null, 2)}\n`;
-    if (durable) {
-      const temporaryFile = `${file}.${randomUUID()}.tmp`;
-      try {
-        const handle = await open(temporaryFile, 'wx');
-        try {
-          await handle.writeFile(serialized, 'utf8');
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        await rename(temporaryFile, file);
-      } finally {
-        await rm(temporaryFile, { force: true });
-      }
-    } else {
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, serialized, 'utf8');
-        await rename(temporary, file);
-      } finally {
-        await rm(temporary, { force: true });
-      }
-    }
-    return value;
-  });
-  mutationQueue = result.catch(() => {});
-  return result;
-}
+const mutate = (file, initial, callback) => mutateRecords(file, initial, (records) => {
+  if (file === membershipFile) records.splice(0, records.length, ...normalizeCourse13Memberships(records));
+  return callback(records);
+});
 
 const executions = createExecutionQueue({
   read: () => readRecords(EXECUTIONS_FILE, []),
@@ -365,46 +320,10 @@ async function recordWorkspaceSnapshot({
 
 const studentAccountKey = (email) => createHash('sha256').update(normalizeEmail(email)).digest('hex');
 
-let studentSubmissionQueue = Promise.resolve();
 let submissionPersistenceQueue = Promise.resolve();
-async function readStudentSubmissions(email) {
-  const file = path.join(studentSubmissionsDirectory, `${studentAccountKey(email)}.json`);
-  try {
-    const submissions = JSON.parse(await readFile(file, 'utf8'));
-    if (!Array.isArray(submissions)) throw new Error(`Invalid submission ledger: ${file}`);
-    return submissions;
-  } catch (error) {
-    if (error?.code === 'ENOENT') return [];
-    throw error;
-  }
-}
-
-async function readAllStudentSubmissions() {
-  await mkdir(studentSubmissionsDirectory, { recursive: true });
-  const files = await readdir(studentSubmissionsDirectory);
-  const ledgers = await Promise.all(files
-    .filter((file) => file.endsWith('.json'))
-    .map(async (file) => {
-      const submissions = JSON.parse(await readFile(path.join(studentSubmissionsDirectory, file), 'utf8'));
-      if (!Array.isArray(submissions)) throw new Error(`Invalid submission ledger: ${file}`);
-      return submissions;
-    }));
-  return ledgers.flat();
-}
-
-function saveStudentSubmission(email, submission) {
-  const result = studentSubmissionQueue.then(async () => {
-    const accountKey = studentAccountKey(email);
-    const file = path.join(studentSubmissionsDirectory, `${accountKey}.json`);
-    await mkdir(studentSubmissionsDirectory, { recursive: true });
-    const submissions = await readStudentSubmissions(email);
-    submissions.push(submission);
-    await writeFile(file, `${JSON.stringify(submissions, null, 2)}\n`, 'utf8');
-    return { accountKey, submissions };
-  });
-  studentSubmissionQueue = result.catch(() => {});
-  return result;
-}
+const readStudentSubmissions = readStudentLedger;
+const readAllStudentSubmissions = readAllStudentLedgers;
+const saveStudentSubmission = saveStudentLedger;
 
 async function preparePublishedVersion(assignment, previousVersions) {
   const publishedVersions = previousVersions
@@ -1441,21 +1360,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       affected.issueEvidence = issueDetectionCounts.evidence;
       affected.issueCaseTests = issueDetectionCounts.caseTests;
 
-      affected.studentSubmissionFiles = 0;
-      try {
-        const studentFiles = await readdir(studentSubmissionsDirectory, { withFileTypes: true });
-        for (const entry of studentFiles.filter((item) => item.isFile() && item.name.endsWith('.json'))) {
-          const file = path.join(studentSubmissionsDirectory, entry.name);
-          const records = JSON.parse(await readFile(file, 'utf8'));
-          if (!Array.isArray(records)) continue;
-          const retained = records.filter((item) => item.termId !== current.id && !classroomIds.has(item.classroomId));
-          affected.studentSubmissionFiles += records.length - retained.length;
-          if (retained.length === 0 && records.length > 0) await rm(file, { force: true });
-          else if (retained.length !== records.length) await writeFile(file, `${JSON.stringify(retained, null, 2)}\n`, 'utf8');
-        }
-      } catch (error) {
-        if (error?.code !== 'ENOENT') throw error;
-      }
+      affected.studentSubmissionFiles = await purgeStudentLedgers(current.id, classroomIds);
 
       reconciliation.workspaces = (await readRecords(workspaceFile, initialWorkspaces)).every((item) =>
         item.termId !== current.id && !classroomIds.has(item.classroomId));
