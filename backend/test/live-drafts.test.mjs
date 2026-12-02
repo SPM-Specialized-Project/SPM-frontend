@@ -76,7 +76,6 @@ test('LiveDraft expires abandoned code without a follow-up read', async () => {
   let timeout;
   const timedOut = new Promise((_, reject) => {
     timeout = setTimeout(() => reject(new Error('Draft was not proactively expired')), 1_000);
-    timeout.unref?.();
   });
   await Promise.race([disconnected, timedOut]).finally(() => clearTimeout(timeout));
 
