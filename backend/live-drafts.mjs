@@ -1,16 +1,20 @@
 // Live drafts are intentionally process-local and never written to workspace storage.
 const PRESENCE_TIMEOUT_MS = 12_000;
 
-export function createLiveDrafts() {
+export function createLiveDrafts({ presenceTimeoutMs = PRESENCE_TIMEOUT_MS } = {}) {
   const drafts = new Map();
   const listeners = new Map();
   const revisions = new Map();
+  const expiryTimers = new Map();
 
   const emit = (workspaceId, event) => {
     for (const listener of listeners.get(workspaceId) ?? []) listener(event);
   };
 
   const end = (workspaceId, reason = 'ended') => {
+    const timer = expiryTimers.get(workspaceId);
+    if (timer) clearTimeout(timer);
+    expiryTimers.delete(workspaceId);
     if (!drafts.has(workspaceId)) return;
     drafts.delete(workspaceId);
     emit(workspaceId, reason === 'disconnected'
@@ -18,9 +22,34 @@ export function createLiveDrafts() {
       : { type: 'ended', reason });
   };
 
+  const scheduleExpiry = (workspaceId, publisherId) => {
+    const previousTimer = expiryTimers.get(workspaceId);
+    if (previousTimer) clearTimeout(previousTimer);
+
+    const draft = drafts.get(workspaceId);
+    if (!draft || draft.publisherId !== publisherId) {
+      expiryTimers.delete(workspaceId);
+      return;
+    }
+
+    const delay = Math.max(1, draft.lastSeenAt + presenceTimeoutMs - Date.now());
+    const timer = setTimeout(() => {
+      if (expiryTimers.get(workspaceId) === timer) expiryTimers.delete(workspaceId);
+      const currentDraft = drafts.get(workspaceId);
+      if (!currentDraft || currentDraft.publisherId !== publisherId) return;
+      if (Date.now() - currentDraft.lastSeenAt < presenceTimeoutMs) {
+        scheduleExpiry(workspaceId, publisherId);
+        return;
+      }
+      end(workspaceId, 'disconnected');
+    }, delay);
+    timer.unref?.();
+    expiryTimers.set(workspaceId, timer);
+  };
+
   const current = (workspaceId) => {
     const draft = drafts.get(workspaceId);
-    if (draft && Date.now() - draft.lastSeenAt > PRESENCE_TIMEOUT_MS) {
+    if (draft && Date.now() - draft.lastSeenAt >= presenceTimeoutMs) {
       end(workspaceId, 'disconnected');
       return null;
     }
@@ -43,6 +72,7 @@ export function createLiveDrafts() {
       };
       revisions.set(workspaceId, draft.revision);
       drafts.set(workspaceId, draft);
+      scheduleExpiry(workspaceId, publisherId);
       emit(workspaceId, { type: 'draft', draft });
       return draft;
     },
@@ -50,6 +80,7 @@ export function createLiveDrafts() {
       const draft = current(workspaceId);
       if (!draft || draft.publisherId !== publisherId) return false;
       draft.lastSeenAt = Date.now();
+      scheduleExpiry(workspaceId, publisherId);
       return true;
     },
     leave(workspaceId, publisherId) {

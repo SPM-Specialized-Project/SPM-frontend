@@ -62,6 +62,28 @@ test('LiveDraft presence expires without storing a replay history', (t) => {
   assert.equal(service.current('workspace-1').sourceCode, 'second');
 });
 
+test('LiveDraft expires abandoned code without a follow-up read', async () => {
+  const service = createLiveDrafts({ presenceTimeoutMs: 25 });
+  const events = [];
+  let resolveDisconnected;
+  const disconnected = new Promise((resolve) => { resolveDisconnected = resolve; });
+  service.subscribe('workspace-abandoned', (event) => {
+    events.push(event.type);
+    if (event.type === 'disconnected') resolveDisconnected();
+  });
+
+  service.publish('workspace-abandoned', 'publisher-one', 'private draft', true);
+  let timeout;
+  const timedOut = new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(new Error('Draft was not proactively expired')), 1_000);
+    timeout.unref?.();
+  });
+  await Promise.race([disconnected, timedOut]).finally(() => clearTimeout(timeout));
+
+  assert.deepEqual(events, ['draft', 'disconnected']);
+  assert.equal(service.heartbeat('workspace-abandoned', 'publisher-one'), false);
+});
+
 test('SCRUM-293 streams only ephemeral code to the assigned lecturer during a live LAB', async (t) => {
   const { baseUrl, dataDirectory } = await startBackend(t);
   const lecturer = await login(baseUrl, 'lecturer@gmail.com', 'lecturer123');
