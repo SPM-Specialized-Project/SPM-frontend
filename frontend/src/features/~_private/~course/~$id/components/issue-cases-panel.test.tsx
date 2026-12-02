@@ -17,6 +17,10 @@ vi.mock('@/services/codepulse-api', () => ({
     listAssessments: vi.fn(),
     updateIssueCase: vi.fn(),
     subscribeIssueUpdates: vi.fn(),
+    listIssueGroups: vi.fn(),
+    getIssueGroup: vi.fn(),
+    markIssueNotificationRead: vi.fn(),
+    detachIssueGroupMember: vi.fn(),
   },
 }));
 
@@ -59,6 +63,8 @@ const issueCase: CodePulseIssueCase = {
 
 describe('lecturer issue cases panel', () => {
   beforeEach(() => {
+    vi.mocked(codePulseApi.listIssueGroups).mockResolvedValue({ status: 200, data: { items: [] } });
+    vi.mocked(codePulseApi.markIssueNotificationRead).mockResolvedValue({ status: 200, data: { read: true } });
     vi.mocked(codePulseApi.listIssueCases).mockResolvedValue({
       status: 200,
       data: { items: [issueCase] },

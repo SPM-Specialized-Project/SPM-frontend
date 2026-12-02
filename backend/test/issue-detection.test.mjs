@@ -117,6 +117,149 @@ test('SCRUM-75: sequences concurrent events, deduplicates retries, and appends e
   assert.ok(emittedEvents.includes('issue-cases'));
 });
 
+test('issue notifications persist independent read receipts and do not re-alert for evidence updates', async (t) => {
+  const file = await createStore(t);
+  const options = {
+    file,
+    evaluate: evidenceEvaluator(),
+    resolveSnapshot: async (id) => ({ id, sourceCode: 'while (true) {}', hash: id, revision: 1 }),
+  };
+  const service = createIssueDetectionService(options);
+  await service.trigger(triggerInput('first'));
+  await waitForTerminal(service, 1);
+  let notifications = await service.listNotifications(['class-1'], 'lecturer@example.test');
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].isRead, false);
+  const caseId = notifications[0].id;
+  assert.equal(await service.markNotificationRead(caseId, ['class-2'], 'lecturer@example.test'), null);
+  await service.markNotificationRead(caseId, ['class-1'], 'lecturer@example.test');
+  assert.equal((await service.listNotifications(['class-1'], 'other@example.test'))[0].isRead, false);
+
+  await service.trigger(triggerInput('second'));
+  await waitForTerminal(service, 2);
+  const restarted = createIssueDetectionService(options);
+  notifications = await restarted.listNotifications(['class-1'], 'lecturer@example.test');
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, caseId);
+  assert.equal(notifications[0].isRead, true);
+
+  await restarted.updateIssueCaseStatus(caseId, 'RESOLVED');
+  assert.equal((await restarted.listNotifications(['class-1'], 'lecturer@example.test'))[0].status, 'RESOLVED');
+  await restarted.trigger(triggerInput('third'));
+  await waitForTerminal(restarted, 3);
+  notifications = await restarted.listNotifications(['class-1'], 'lecturer@example.test');
+  assert.equal(notifications.length, 2);
+  assert.equal(notifications.find((item) => item.id !== caseId).isRead, false);
+  assert.equal(notifications.find((item) => item.id === caseId).isRead, true);
+  await restarted.purgeClassrooms(['class-1']);
+  assert.deepEqual((await restarted.listNotifications(['class-1'], 'lecturer@example.test')), []);
+});
+
+test('groups compatible cases, preserves independent notifications, and detaches without deleting history', async (t) => {
+  const file = await createStore(t);
+  const service = createIssueDetectionService({
+    file,
+    evaluate: async (input) => {
+      const result = await evidenceEvaluator()(input);
+      if (input.snapshot.id === 'h1') result.findings[0].problemTypeId = 'BOUNDARY_FAILURE';
+      result.findings[0].evidence = [{
+        kind: 'TEST', executionId: input.executionContextId,
+        testCaseId: 'case-1', status: 'TIME_LIMIT_EXCEEDED',
+      }];
+      return result;
+    },
+    resolveSnapshot: async (id) => ({ id, sourceCode: 'while (true) {}', hash: id, revision: 1 }),
+  });
+  const makeInput = (student, snapshot, version = 'problem-1-v1') => {
+    const input = triggerInput(snapshot);
+    input.workspace = {
+      ...input.workspace,
+      id: `workspace-${student}`,
+      ownerEmail: `${student}@example.test`,
+      termId: 'term-1',
+      labId: 'lab-1',
+      labAssignmentId: 'lab-assignment-1',
+    };
+    input.assignmentVersion.id = version;
+    return input;
+  };
+  await service.trigger(makeInput('a', 'a1'));
+  await service.trigger(makeInput('b', 'b1'));
+  await waitForTerminal(service, 2);
+  let groups = await service.listIssueGroups('class-1');
+  assert.equal(groups.length, 1);
+  const groupId = groups[0].id;
+  let group = await service.getIssueGroup(groupId);
+  assert.equal(group.members.length, 2);
+  const caseA = group.members.find((item) => item.studentEmail === 'a@example.test');
+  await service.markNotificationRead(groupId, ['class-1'], 'lecturer@example.test', group.members.map((item) => item.membershipId));
+
+  await service.trigger(makeInput('c', 'c1'));
+  await service.trigger(makeInput('d', 'd1', 'problem-1-v2'));
+  const missingLab = makeInput('e', 'e1');
+  delete missingLab.workspace.labId;
+  const otherLab = makeInput('f', 'f1');
+  otherLab.workspace.labId = 'lab-2';
+  const otherTerm = makeInput('g', 'g1');
+  otherTerm.workspace.termId = 'term-2';
+  await Promise.all([missingLab, otherLab, otherTerm, makeInput('h', 'h1')].map((input) => service.trigger(input)));
+  await waitForTerminal(service, 8);
+  await service.markNotificationRead(groupId, ['class-1'], 'lecturer@example.test', group.members.map((item) => item.membershipId));
+  let notifications = await service.listNotifications(['class-1'], 'lecturer@example.test');
+  assert.equal(notifications.length, 9);
+  assert.equal(notifications.find((item) => item.id === groupId).isRead, true);
+  assert.equal(notifications.filter((item) => item.notificationType === 'CASE' && !item.isRead).length, 8);
+  assert.equal((await service.listIssueGroups('class-1')).length, 1);
+  group = await service.getIssueGroup(groupId, 'lecturer@example.test');
+  assert.equal(group.members.length, 3);
+  assert.deepEqual(group.members.filter((item) => item.isNew).map((item) => item.studentEmail), ['c@example.test']);
+
+  await service.detachGroupMember(groupId, caseA.id);
+  assert.equal((await service.getIssueGroup(groupId)).members.length, 2);
+  assert.equal((await service.getIssueCase(caseA.id)).status, 'ACTIVE');
+  assert.equal((await service.listIssueCases('class-1')).find((item) => item.id === caseA.id).evidence.length, 1);
+  await service.trigger(makeInput('b', 'b2'));
+  await waitForTerminal(service, 9);
+  assert.equal((await service.getIssueGroup(groupId)).members.length, 2);
+  await service.trigger(makeInput('a', 'a2'));
+  await waitForTerminal(service, 10);
+  assert.equal((await service.getIssueGroup(groupId)).members.length, 3);
+
+  await service.recordAcceptedSubmission({
+    id: 'old-submission', classroomId: 'class-1', workspaceId: 'workspace-a', studentEmail: 'a@example.test',
+    assignmentVersionId: 'problem-1-v1', acceptedAt: '2000-01-01T00:00:00.000Z',
+  });
+  assert.equal((await service.getIssueCase(caseA.id)).status, 'ACTIVE');
+  await service.recordAcceptedSubmission({
+    id: 'new-submission', classroomId: 'class-1', workspaceId: 'workspace-a', studentEmail: 'a@example.test',
+    assignmentVersionId: 'problem-1-v1', acceptedAt: '9999-01-01T00:00:00.000Z',
+  });
+  group = await service.getIssueGroup(groupId);
+  assert.equal(group.members.find((item) => item.id === caseA.id).status, 'RESOLVED');
+  assert.ok(group.members.filter((item) => item.id !== caseA.id).every((item) => item.status === 'ACTIVE'));
+  notifications = await service.listNotifications(['class-1'], 'lecturer@example.test');
+  assert.equal(notifications.find((item) => item.id === groupId).isRead, true);
+});
+
+test('accepted submissions suppress delayed older issue assessments', async (t) => {
+  const file = await createStore(t);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const service = createIssueDetectionService({
+    file,
+    evaluate: async (input) => { await gate; return evidenceEvaluator()(input); },
+    resolveSnapshot: async (id) => ({ id, sourceCode: 'while (true) {}', hash: id, revision: 1 }),
+  });
+  await service.trigger(triggerInput('older'));
+  await service.recordAcceptedSubmission({
+    id: 'accepted', classroomId: 'class-1', workspaceId: 'workspace-1', studentEmail: 'student@example.test',
+    assignmentVersionId: 'problem-1-v1', acceptedAt: '9999-01-01T00:00:00.000Z',
+  });
+  release();
+  await waitForTerminal(service, 1);
+  assert.deepEqual(await service.listIssueCases('class-1'), []);
+});
+
 test('SCRUM-75: holds sequence gaps and processes them in order when the missing event arrives', async (t) => {
   const file = await createStore(t);
   const evaluationOrder = [];
