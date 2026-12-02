@@ -1,0 +1,39 @@
+name: PostgreSQL Persistence
+on:
+  pull_request:
+    branches: [staging, main]
+  push:
+    branches: [staging, main]
+permissions:
+  contents: read
+jobs:
+  postgres-repositories:
+    name: PostgreSQL repositories and migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: spm_test
+          POSTGRES_USER: spm_test
+          POSTGRES_PASSWORD: test_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U spm_test -d spm_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://spm_test:test_only@127.0.0.1:5432/spm_test
+      SPM_DATABASE_TEST: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --prefix backend
+      - name: Apply migrations twice (idempotence)
+        run: |
+          npm --prefix backend run db:migrate
+          npm --prefix backend run db:migrate
+      - run: npm --prefix backend run test:postgres

@@ -57,6 +57,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
       - name: Build isolated code runner
         run: docker buildx build --load -t codepulse-sandbox:1 deploy/sandbox
 
@@ -126,6 +129,9 @@ jobs:
           npm ci
           npm run build
         working-directory: frontend
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
 
       - name: Build isolated code runner on deployment host
         shell: bash

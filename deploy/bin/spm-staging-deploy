@@ -158,6 +158,7 @@ trap 'on_exit "$?"' EXIT
 
 rsync -a --delete "$source_root/frontend/dist/" "$release_stage/frontend/"
 rsync -a --delete --exclude='data/*.json' "$source_root/backend/" "$release_stage/backend/"
+node "$source_root/deploy/database/prepare-release.mjs" "$release_stage/backend" "/etc/spm-frontend/staging.env"
 
 chown -R root:spm "$release_stage"
 find "$release_stage" -type d -exec chmod 0755 {} +

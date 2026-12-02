@@ -218,6 +218,7 @@ try {
       timeout: 1_800_000,
       retryDelayMs: 2_000,
     });
+    run('npm', ['ci', '--prefix', 'backend']);
     run('npm', ['run', 'backend:test'], { timeout: 1_800_000 });
   } else if (phase === 'setup') {
     await assertDebian13Host();
