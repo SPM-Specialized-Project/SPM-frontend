@@ -11,6 +11,7 @@ import {
   studentJudgmentView,
 } from './grading.mjs';
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   MEMBERSHIPS_FILE,
@@ -2912,7 +2913,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const patch = normalizeAssignmentPatch(body.patch ?? body);
     const updated = { ...current, ...patch, classroomId: current.classroomId, status: current.status };
     const contentChanged = Object.keys(patch).some((field) =>
-      JSON.stringify(current[field]) !== JSON.stringify(patch[field]));
+      !isDeepStrictEqual(current[field], patch[field]));
     if (contentChanged) {
       if (current.status === 'PUBLISHED') {
         const previousVersion = assignmentVersions
