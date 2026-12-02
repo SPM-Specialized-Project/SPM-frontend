@@ -44,7 +44,11 @@ import { MonacoCodeEditor } from './monaco-code-editor';
 import { RealtimeClassroomDashboard } from './realtime-classroom-dashboard';
 import { SandboxRunControls } from './sandbox-run-controls';
 
-type DsaLabManagementProps = { courseId: string; editMode?: boolean };
+type DsaLabManagementProps = {
+  courseId: string;
+  editMode?: boolean;
+  issueTarget?: { classroomId: string; type: 'case' | 'group'; id: string; requestId?: string };
+};
 
 type MobileWorkspaceTab = 'problem' | 'code' | 'tests';
 
@@ -970,9 +974,13 @@ function StudentProblemWorkspace({
 export function DsaLabManagement({
   courseId,
   editMode = false,
+  issueTarget,
 }: DsaLabManagementProps) {
   const [classrooms, setClassrooms] = useState<CodePulseClassroom[]>([]);
   const [terms, setTerms] = useState<CodePulseTerm[]>([]);
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
+  const [directoryError, setDirectoryError] = useState(false);
+  const [directoryRetry, setDirectoryRetry] = useState(0);
   const [resetRecords, setResetRecords] = useState<CodePulseResetRecord[]>([]);
   const [resetRecordsLoading, setResetRecordsLoading] = useState(false);
   const [resetRecordsError, setResetRecordsError] = useState('');
@@ -995,6 +1003,7 @@ export function DsaLabManagement({
   const [resetReviewTermId, setResetReviewTermId] = useState('');
   const [termFilter, setTermFilter] = useState('current');
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>();
+  const handledIssueTarget = useRef<string | undefined>(undefined);
   const [resetAction, setResetAction] = useState<'start' | 'execute' | 'acknowledge'>();
   const isStudent = role === 'student';
   const currentTerm = useMemo(() => {
@@ -1030,6 +1039,19 @@ export function DsaLabManagement({
   const assignmentClassroom = classrooms.find(
     (classroom) => classroom.id === assignmentClassroomId,
   );
+  useEffect(() => {
+    if (!issueTarget) {
+      handledIssueTarget.current = undefined;
+      return;
+    }
+    const key = `${issueTarget.classroomId}:${issueTarget.type}:${issueTarget.id}:${issueTarget.requestId ?? ''}`;
+    if (handledIssueTarget.current === key) return;
+    const targetClassroom = classrooms.find((item) => item.id === issueTarget.classroomId);
+    if (!targetClassroom) return;
+    setTermFilter(targetClassroom.termId);
+    setSelectedClassroomId(targetClassroom.id);
+    handledIssueTarget.current = key;
+  }, [classrooms, issueTarget]);
   const canManageClassroom = editMode && role === 'admin';
   const canUpdateClassroom =
     editMode && ['admin', 'lecturer'].includes(role ?? '');
@@ -1105,8 +1127,16 @@ export function DsaLabManagement({
   }, [resetRecordsVersion, selectedResetTermId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    setDirectoryLoaded(false);
+    setDirectoryError(false);
+    void load().then(() => {
+      if (active) setDirectoryLoaded(true);
+    }).catch(() => {
+      if (active) setDirectoryError(true);
+    });
+    return () => { active = false; };
+  }, [load, directoryRetry]);
 
   const createClassroom = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1304,6 +1334,10 @@ export function DsaLabManagement({
   return (
     <section className="border-t border-gray-200 bg-slate-50 px-6 py-8">
       <div className="mx-auto max-w-6xl">
+        {directoryError && <p role="alert" className="mb-4 text-sm text-red-700">Không thể tải lớp học. <button type="button" className="underline" onClick={() => setDirectoryRetry((value) => value + 1)}>Thử lại</button></p>}
+        {issueTarget && directoryLoaded && !classrooms.some((item) => item.id === issueTarget.classroomId) && (
+          <p role="alert" className="mb-4 text-sm text-red-700">Không tìm thấy lớp học của thông báo hoặc bạn không có quyền truy cập.</p>
+        )}
         <div className="mb-6">
           <h2 className="mt-1 text-2xl font-bold text-gray-900">
             {isStudent ? 'Bài tập học kỳ hiện tại' : 'Terms and classrooms'}
@@ -1777,8 +1811,13 @@ export function DsaLabManagement({
         {(role === 'lecturer' || role === 'admin') && assignmentClassroomId && (
           <RealtimeClassroomDashboard classroomId={assignmentClassroomId} />
         )}
-        {role === 'lecturer' && assignmentClassroomId && (
-          <IssueCasesPanel classroomId={assignmentClassroomId} />
+        {['lecturer', 'admin'].includes(role) && assignmentClassroomId && (
+          <IssueCasesPanel
+            key={assignmentClassroomId}
+            classroomId={assignmentClassroomId}
+            canManage={role === 'lecturer'}
+            issueTarget={issueTarget?.classroomId === assignmentClassroomId ? issueTarget : undefined}
+          />
         )}
         {role &&
           assignmentClassroomId &&

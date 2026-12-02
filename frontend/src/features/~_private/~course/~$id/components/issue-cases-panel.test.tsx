@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// Vitest globals are disabled, so Testing Library cannot register automatic cleanup.
+// eslint-disable-next-line testing-library/no-manual-cleanup
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -20,6 +22,10 @@ vi.mock('@/services/codepulse-api', () => ({
     getIssueCase: vi.fn(),
     getStudentTimeline: vi.fn(),
     subscribeIssueUpdates: vi.fn(),
+    listIssueGroups: vi.fn(),
+    getIssueGroup: vi.fn(),
+    markIssueNotificationRead: vi.fn(),
+    detachIssueGroupMember: vi.fn(),
   },
 }));
 
@@ -62,6 +68,8 @@ const issueCase: CodePulseIssueCase = {
 
 describe('lecturer issue cases panel', () => {
   beforeEach(() => {
+    vi.mocked(codePulseApi.listIssueGroups).mockResolvedValue({ status: 200, data: { items: [] } });
+    vi.mocked(codePulseApi.markIssueNotificationRead).mockResolvedValue({ status: 200, data: { read: true } });
     vi.mocked(codePulseApi.listIssueCases).mockResolvedValue({
       status: 200,
       data: { items: [issueCase] },
@@ -77,7 +85,7 @@ describe('lecturer issue cases panel', () => {
     });
   });
 
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('includes assessed students with no issue case and filters the full assessment history by milestone', async () => {
     render(<IssueCasesPanel classroomId="class-1" />);
@@ -143,5 +151,21 @@ describe('lecturer issue cases panel', () => {
     fireEvent.change(dialog.getByRole('textbox', { name: 'Dismissal reason' }), { target: { value: '  False positive  ' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Confirm dismissal' }));
     await waitFor(() => expect(codePulseApi.updateIssueCase).toHaveBeenCalledWith('issue-1', 'DISMISSED', 'False positive'));
+  });
+
+  it('does not offer dismissal to a read-only viewer', async () => {
+    vi.mocked(codePulseApi.getIssueCase).mockResolvedValue({
+      status: 200,
+      data: { item: {
+        issue: issueCase, studentEmail: issueCase.studentEmail,
+        problem: { id: null, title: null, versionId: null, version: null },
+        alertSnapshot: null, currentCode: null, timeline: [], selectedEvent: null, hintHistory: [],
+      } },
+    });
+    render(<IssueCasesPanel classroomId="class-1" canManage={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect case' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Case detail' }));
+    await dialog.findByText(/Boundary failure/);
+    expect(dialog.queryByRole('button', { name: 'Dismiss case' })).not.toBeInTheDocument();
   });
 });

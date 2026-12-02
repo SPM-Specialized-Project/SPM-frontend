@@ -49,11 +49,12 @@ function TestResults({ title, tests }: { title: string; tests: InspectionTest[] 
 }
 
 export function CaseInspection({
-  target, close, refreshCases,
+  target, close, refreshCases, canManage = true,
 }: {
   target: InspectionTarget;
   close: () => void;
   refreshCases: () => Promise<void>;
+  canManage?: boolean;
 }) {
   const [data, setData] = useState<CodePulseInspection>();
   const [eventId, setEventId] = useState<string>();
@@ -141,9 +142,9 @@ export function CaseInspection({
               {issue && <section className="rounded-lg border-l-4 border-amber-500 bg-white p-4">
                 <h3 className="font-semibold">{issue.problemType.name} · {status}</h3>
                 <p className="mt-1 text-xs text-slate-600">Opened {formatTime(issue.createdAt)}</p>
-                {status === 'ACTIVE' && !dismissing &&
+                {canManage && status === 'ACTIVE' && !dismissing &&
                   <button type="button" onClick={() => setDismissing(true)} className="mt-3 rounded border border-slate-300 px-3 py-2 text-sm">Dismiss case</button>}
-                {dismissing && status === 'ACTIVE' && (
+                {canManage && dismissing && status === 'ACTIVE' && (
                   <form onSubmit={(event) => { event.preventDefault(); void dismiss(); }} className="mt-4 space-y-2">
                     <label className="block text-sm font-medium" htmlFor="case-dismissal-reason">Dismissal reason</label>
                     <textarea id="case-dismissal-reason" value={reason} onChange={(event) => setReason(event.target.value)}
