@@ -1,3 +1,5 @@
+> Application persistence now requires PostgreSQL. Complete the [database cutover runbook](database/README.md#debian-13-cutover) and provision DATABASE_URL before deploying this release. Gitea storage remains separate.
+
 # Deploy on the Debian 13 runner
 
 The active GitHub Actions workflows deploy directly on the repository's self-hosted Linux runner. The runner currently appears online as debian with the self-hosted, Linux, X64, and debian-13 labels. Deployment jobs require those labels and verify the host is Debian 13 before changing services.
