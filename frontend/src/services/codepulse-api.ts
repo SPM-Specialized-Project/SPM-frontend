@@ -543,6 +543,11 @@ export type CodePulseIssueCase = {
   classroomId: string;
   workspaceId: string;
   studentEmail: string;
+  studentName?: string;
+  studentId?: string | null;
+  joinedAt?: string;
+  membershipId?: string;
+  isNew?: boolean;
   assignmentId: string;
   assignmentVersionId: string | null;
   problemTypeId: string;
@@ -554,6 +559,75 @@ export type CodePulseIssueCase = {
   evidence: CodePulseCaseEvidence[];
   relatedTestCaseIds: string[];
 };
+
+export type CodePulseIssueNotification = {
+  id: string;
+  notificationType?: 'CASE' | 'GROUP';
+  memberCount?: number;
+  classroomId: string;
+  problemTypeId: string;
+  status: 'ACTIVE' | 'RESOLVED' | 'DISMISSED';
+  updatedAt: string;
+  isRead: boolean;
+  studentName: string;
+  studentId: string | null;
+  problemName: string;
+  failureStatus: string | null;
+  hiddenTestSummary: { passed: number; total: number } | null;
+};
+
+export type CodePulseIssueGroup = {
+  id: string;
+  classroomId: string;
+  assignmentId: string;
+  problemTypeId: string;
+  problemType: { id: string; name: string; description?: string };
+  createdAt: string;
+  updatedAt: string;
+  members: CodePulseIssueCase[];
+};
+
+export type CodePulseIssueGroupSummary = Pick<
+  CodePulseIssueGroup,
+  'id' | 'classroomId' | 'assignmentId' | 'problemTypeId' | 'createdAt' | 'updatedAt'
+>;
+
+function subscribeUpdates(url: string, onUpdate: () => void, signal: AbortSignal) {
+  const token = useAuthStore.getState().token;
+  let retryDelay = 1_000;
+  void (async () => {
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(url, {
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal,
+        });
+        if (response.status === 401 || response.status === 403) return;
+        if (!response.ok || !response.body) throw new Error('Không thể kết nối thông báo.');
+        retryDelay = 1_000;
+        onUpdate();
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() ?? '';
+          if (frames.some((frame) => frame.split(/\r?\n/).some((line) => line.startsWith('data:')))) onUpdate();
+        }
+        if (signal.aborted) return;
+        throw new Error('Kết nối thông báo đã đóng.');
+      } catch {
+        if (signal.aborted) return;
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
+        retryDelay = Math.min(retryDelay * 2, 15_000);
+      }
+    }
+  })();
+}
 
 export const codePulseApi = {
   listTerms: (courseId = '13') =>
@@ -666,49 +740,30 @@ export const codePulseApi = {
       url: '/codepulse/issue-events',
       params: { classroomId },
     });
-    const token = useAuthStore.getState().token;
-    let retryDelay = 1_000;
-
-    void (async () => {
-      while (!signal.aborted) {
-        try {
-          const response = await fetch(url, {
-            credentials: 'include',
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-            signal,
-          });
-          if (response.status === 401 || response.status === 403) return;
-          if (!response.ok || !response.body) throw new Error('Issue update stream is unavailable.');
-
-          retryDelay = 1_000;
-          onUpdate();
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          while (!signal.aborted) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() ?? '';
-            if (frames.some((frame) => frame.split(/\r?\n/).some((line) => line.startsWith('data:')))) onUpdate();
-          }
-          if (signal.aborted) return;
-          throw new Error('Issue update stream closed.');
-        } catch {
-          if (signal.aborted) return;
-          await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
-          retryDelay = Math.min(retryDelay * 2, 15_000);
-        }
-      }
-    })();
+    subscribeUpdates(url, onUpdate, signal);
   },
+  listIssueNotifications: () =>
+    request(() => apiClient.get<{ items: CodePulseIssueNotification[] }>('/codepulse/issue-notifications')),
+  markIssueNotificationRead: (id: string, visibleMemberIds?: string[]) =>
+    request(() => apiClient.post<{ read: boolean }>(`/codepulse/issue-notifications/${encodeURIComponent(id)}/read`, { visibleMemberIds })),
+  subscribeIssueNotifications: (onUpdate: () => void, signal: AbortSignal) =>
+    subscribeUpdates(apiClient.getUri({ url: '/codepulse/issue-notification-events' }), onUpdate, signal),
   listIssueCases: (classroomId: string) =>
     request(() =>
       apiClient.get<{ items: CodePulseIssueCase[] }>('/codepulse/issue-cases', {
         params: { classroomId },
       }),
     ),
+  getIssueCase: (id: string) =>
+    request(() => apiClient.get<{ item: CodePulseIssueCase; canManage: boolean }>(`/codepulse/issue-cases/${encodeURIComponent(id)}`)),
+  getIssueGroup: (id: string) =>
+    request(() => apiClient.get<{ item: CodePulseIssueGroup; canManage: boolean }>(`/codepulse/issue-groups/${encodeURIComponent(id)}`)),
+  listIssueGroups: (classroomId: string) =>
+    request(() => apiClient.get<{ items: CodePulseIssueGroupSummary[] }>('/codepulse/issue-groups', { params: { classroomId } })),
+  detachIssueGroupMember: (groupId: string, caseId: string) =>
+    request(() => apiClient.delete<{ detached: boolean }>(
+      `/codepulse/issue-groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(caseId)}`,
+    )),
   updateIssueCase: (id: string, status: 'RESOLVED' | 'DISMISSED') =>
     request(() =>
       apiClient.patch<{ item: Pick<CodePulseIssueCase, 'id' | 'status' | 'updatedAt'> }>(
