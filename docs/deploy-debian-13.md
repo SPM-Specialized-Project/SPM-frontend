@@ -1,4 +1,4 @@
-> Application persistence now requires PostgreSQL. Complete the [database cutover runbook](database/README.md#debian-13-cutover) and provision DATABASE_URL before deploying this release. Gitea storage remains separate.
+> Application persistence now requires PostgreSQL. Actions now provisions the managed application PostgreSQL stack and performs first import automatically. Review the [automated database cutover runbook](database/README.md#debian-13-cutover) before the first deployment. Gitea storage remains separate.
 
 # Deploy on the Debian 13 runner
 

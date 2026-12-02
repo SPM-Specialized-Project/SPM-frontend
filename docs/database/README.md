@@ -69,16 +69,21 @@ The checked-in legacy snapshot currently has two orphan assignment versions: `pr
 
 ## Debian 13 cutover
 
-Use an application database separate from Gitea's database. Staging and main each need their own application database and role. The optional Compose file uses a separate project and volume; it does not alter the existing Gitea/PostgreSQL stack. For main, use another project, volume, local port, DB name and role, or create a separate DB/role in an application PostgreSQL instance.
+The Actions setup phase now provisions a PostgreSQL 17 application stack automatically if DATABASE_URL is absent. Staging uses project `spm-app-staging`, port 55433 and role/database `spm_staging`; main uses `spm-app-main`, port 55434 and `spm_main`. Existing Gitea databases/volumes are separate. Passwords are generated once and kept in root-only files under `/srv/spm-application-db/<environment>/.env`. The backend environment receives DATABASE_URL with root:spm ownership and mode 0640. An existing unmanaged DATABASE_URL is respected.
 
-1. Provision PostgreSQL 17 and record credentials in `/etc/spm-frontend/staging.env` or `/etc/spm-frontend/backend.env` as `DATABASE_URL=...`. URL-encode password characters. Keep the environment files readable only by the service account/root. Do not place credentials in workflow logs or PRs.
-2. Keep the current release and a complete copy of its shared data. Stop the service and wait for writers to exit before making the migration snapshot. For staging: `sudo systemctl stop spm-staging-backend`.
-3. In the candidate checkout run `npm ci --prefix backend`, `db:migrate`, then `db:import -- <snapshot-directory>` using that environment. Resolve every reported issue in a separate reviewed copy. Run the same command with `--apply`, then `db:check`.
-4. Deploy the candidate release. The deployment scripts install the pinned backend dependencies, run migrations and check for an import marker before switching the current symlink. Missing URL, failed migration or uninitialized database stops deployment before switching releases.
-5. Check `/api/health` (`storage: postgresql`), login, roster, autosave/revision conflict, Run/Submit, grading history, notification read receipts, lecturer inspection and semester backup/restore in staging. A successful migration is not evidence that these live acceptance checks passed.
-6. Take a PostgreSQL dump after acceptance. Repeat the controlled process separately for main through the existing staging-to-main promotion.
+The deploy uses persistent Node and npm copied from setup-node, even when sudo secure_path omits the runner toolcache. After npm ci and migration, a database without an import marker is bootstrapped automatically for managed stacks:
 
-An initial migration must be done while writers are stopped. Do not let the old JSON release and new database release accept writes concurrently. Before any new DB writes, rollback can restore the old release/data snapshot. After new writes, switching back to JSON would lose them; preserve the DB and restore a compatible database release or explicitly reconcile/export the newer records. Do not silently restore an old JSON snapshot over new database work.
+1. Stop the old backend and preserve its shared data in a root-only timestamped snapshot under `shared/database-migration`.
+2. Validate/import that snapshot in a transaction and verify the complete imported values. A new host with no legacy data initializes empty business collections; it does not silently seed demonstration data. An operator may explicitly set DATABASE_BOOTSTRAP_POLICY=demo-if-empty before initial bootstrap if demo data is wanted.
+3. Keep a persistent `shared/database-cutover.lock` after commit. A systemd ExecStartPre gate prevents a legacy JSON release from starting after a reboot or rollback. Only a release with PostgreSQL repositories can start once that guard exists.
+4. Start the new database release. Subsequent deployments run migrations and skip JSON import; they preserve database writes and do not stop the old service during preparation.
+5. Local and public Actions verification require `/api/health` to report `storage: postgresql`.
+
+If validation/import fails and the database confirms no import committed, the previous backend is restarted. If commit status is unknown, the cutover guard is retained and writers stay stopped. If import committed but a later deployment step fails, retry the database release; do not start the old JSON writer. The importer never invents parents or drops orphan records. Invalid legacy data must still be repaired using authoritative records before import can pass.
+
+For an external database, the host administrator can explicitly enable DATABASE_AUTO_BOOTSTRAP=true to permit this controlled first import, or perform a reviewed manual import. Managed stack credentials are reused, not rotated on every Actions run; missing credentials for an existing volume fail closed.
+
+Persistent `spm-application-db-staging.service` / `spm-application-db-main.service` units start the appropriate Compose stack at boot. Backend unit dependencies wait for the corresponding healthy application DB. See [the Actions runner runbook](../debian-database-actions.md) for how to run and inspect this path.
 
 For complete disaster recovery use `pg_dump -Fc` and test `pg_restore` into a separate empty database. The semester backup API remains the existing term-scoped artifact workflow, not a replacement for a full database dump. Keep application DB dumps and Gitea backups as separate artifacts.
 

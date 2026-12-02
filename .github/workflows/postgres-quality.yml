@@ -7,6 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
+  debian-release-harness:
+    name: Debian 13 automated release path
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SPM_DATABASE_VALIDATION_PROJECT: spm-db-validation-${{ github.run_id }}-${{ github.run_attempt }}-ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test the release under Debian 13 with real sudo and PostgreSQL
+        run: node deploy/test/run-database-harness.mjs
+      - name: Clean up disposable database validation containers
+        if: always()
+        run: node deploy/test/run-database-harness.mjs --cleanup
   postgres-repositories:
     name: PostgreSQL repositories and migrations
     runs-on: ubuntu-latest

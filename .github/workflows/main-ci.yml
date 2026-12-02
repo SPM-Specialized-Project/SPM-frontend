@@ -137,7 +137,7 @@ jobs:
         shell: bash
         run: node deploy/actions/linux-deployment.mjs build-sandbox
 
-      - name: Configure main services and shared Gitea
+      - name: Configure main services, application database and shared Gitea
         env:
           RUNNER_SUDO_PASSWORD: ${{ secrets.RUNNER_SUDO_PASSWORD }}
           GITEA_ADMIN_PASSWORD: ${{ secrets.GITEA_ADMIN_PASSWORD }}
