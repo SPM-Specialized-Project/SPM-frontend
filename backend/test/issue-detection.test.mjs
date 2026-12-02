@@ -239,6 +239,11 @@ test('groups compatible cases, preserves independent notifications, and detaches
   assert.ok(group.members.filter((item) => item.id !== caseA.id).every((item) => item.status === 'ACTIVE'));
   notifications = await service.listNotifications(['class-1'], 'lecturer@example.test');
   assert.equal(notifications.find((item) => item.id === groupId).isRead, true);
+  const activeMember = group.members.find((item) => item.id !== caseA.id);
+  const dismissed = await service.updateIssueCaseStatus(activeMember.id, 'DISMISSED', { reason: 'Reviewed', actor: 'lecturer@example.test' });
+  group = await service.getIssueGroup(groupId);
+  assert.equal(group.updatedAt, dismissed.updatedAt);
+  assert.equal(group.members.find((item) => item.id === activeMember.id).reviewHistory[0].reason, 'Reviewed');
 });
 
 test('accepted submissions suppress delayed older issue assessments', async (t) => {

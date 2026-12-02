@@ -81,6 +81,11 @@ test('notification API scopes cases, persists reads, and streams case changes', 
   assert.equal((await api('/codepulse/issue-groups/group-one', otherLecturer)).status, 403);
   assert.equal((await api('/codepulse/issue-groups/group-one', lecturer)).data.item.members[0].id, 'case-one');
   assert.equal((await api('/codepulse/issue-cases/case-one', admin)).data.canManage, false);
+  const caseDetail = (await api('/codepulse/issue-cases/case-one', lecturer)).data;
+  assert.equal(caseDetail.canManage, true);
+  assert.equal(caseDetail.item.id, 'case-one');
+  assert.equal(caseDetail.item.issue.id, 'case-one');
+  assert.equal(caseDetail.item.studentName, 'Student User');
   assert.equal((await api('/codepulse/issue-groups/group-one', admin)).data.canManage, false);
   assert.equal((await api('/codepulse/issue-cases?classroomId=class-1', admin)).status, 200);
   assert.equal((await api('/codepulse/assessments?classroomId=class-1', admin)).status, 200);
