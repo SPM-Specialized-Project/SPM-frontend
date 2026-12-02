@@ -1521,11 +1521,11 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   if (parts[2] === 'assessments' && !parts[3] && request.method === 'GET') {
-    if (user.role !== 'lecturer') deny();
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
     sendJson(response, 200, { items: await issueDetection.listAssessments(item.id) });
     return;
   }
@@ -1610,11 +1610,11 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   if (parts[2] === 'issue-events' && !parts[3] && request.method === 'GET') {
-    if (user.role !== 'lecturer') deny();
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
 
     response.writeHead(200, {
       'Access-Control-Allow-Credentials': 'true',
@@ -1642,11 +1642,11 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   if (parts[2] === 'issue-cases' && !parts[3] && request.method === 'GET') {
-    if (user.role !== 'lecturer') deny();
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
     sendJson(response, 200, { items: await issueDetection.listIssueCases(item.id) });
     return;
   }
