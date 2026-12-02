@@ -1,11 +1,15 @@
 import { ArrowPathIcon, CheckCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   codePulseApi,
   type CodePulseAssessment,
   type CodePulseIssueCase,
+  type CodePulseIssueGroup,
+  type CodePulseIssueGroupSummary,
 } from '@/services/codepulse-api';
+
+type IssueTarget = { classroomId: string; type: 'case' | 'group'; id: string; requestId?: string };
 
 const assessmentLabel: Record<CodePulseAssessment['state'], string> = {
   PENDING: 'Pending',
@@ -61,7 +65,201 @@ function EvidenceReferences({ item }: { item: CodePulseIssueCase['evidence'][num
   );
 }
 
-export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
+const issueTypeNames: Record<string, string> = {
+  INFINITE_RECURSION: 'Đệ quy vô hạn',
+  POINTER_MEMORY_LEAK: 'Lỗi con trỏ hoặc quản lý bộ nhớ',
+  BOUNDARY_FAILURE: 'Lỗi điều kiện biên',
+};
+
+const caseStatusNames: Record<CodePulseIssueCase['status'], string> = {
+  ACTIVE: 'Đang xử lý',
+  RESOLVED: 'Đã giải quyết',
+  DISMISSED: 'Đã bỏ qua',
+};
+
+function IssueGroupsPanel({ classroomId, canManage, issueTarget }: {
+  classroomId: string;
+  canManage: boolean;
+  issueTarget?: IssueTarget;
+}) {
+  const [groups, setGroups] = useState<CodePulseIssueGroupSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [detail, setDetail] = useState<CodePulseIssueGroup>();
+  const [detailCanManage, setDetailCanManage] = useState(false);
+  const [listError, setListError] = useState<string>();
+  const [detailError, setDetailError] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const [readError, setReadError] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [openVersion, setOpenVersion] = useState(0);
+  const [readRetry, setReadRetry] = useState(0);
+  const listRequest = useRef(0);
+  const detailRequest = useRef(0);
+  const handledTarget = useRef<string | undefined>(undefined);
+  const readAttempt = useRef<string | undefined>(undefined);
+  const scrolledTarget = useRef<string | undefined>(undefined);
+
+  const loadGroups = useCallback(async () => {
+    const request = ++listRequest.current;
+    try {
+      const response = await codePulseApi.listIssueGroups(classroomId);
+      if (request === listRequest.current) {
+        setGroups(response.data.items);
+        setListError(undefined);
+      }
+    } catch {
+      if (request === listRequest.current) setListError('Không thể tải danh sách nhóm vấn đề.');
+    } finally {
+      if (request === listRequest.current) setLoading(false);
+    }
+  }, [classroomId]);
+
+  useEffect(() => {
+    setLoading(true);
+    void loadGroups();
+    const stream = new AbortController();
+    codePulseApi.subscribeIssueUpdates(classroomId, () => void loadGroups(), stream.signal);
+    const fallback = window.setInterval(() => void loadGroups(), 30_000);
+    return () => {
+      stream.abort();
+      window.clearInterval(fallback);
+      listRequest.current += 1;
+      detailRequest.current += 1;
+    };
+  }, [classroomId, loadGroups]);
+
+  const openGroup = useCallback(async (id: string) => {
+    const request = ++detailRequest.current;
+    setSelectedId(id);
+    setDetail(undefined);
+    setDetailCanManage(false);
+    setReadError(undefined);
+    setDetailError(undefined);
+    setActionError(undefined);
+    readAttempt.current = undefined;
+    setOpenVersion((value) => value + 1);
+    try {
+      const response = await codePulseApi.getIssueGroup(id);
+      if (request !== detailRequest.current) return;
+      if (response.data.item.classroomId !== classroomId) {
+        setDetailError('Nhóm vấn đề không thuộc lớp học này.');
+        return;
+      }
+      setDetail(response.data.item);
+      setDetailCanManage(response.data.canManage);
+    } catch {
+      if (request === detailRequest.current) setDetailError('Không thể tải chi tiết nhóm vấn đề.');
+    }
+  }, [classroomId]);
+
+  const targetId = issueTarget?.type === 'group' ? issueTarget.id : undefined;
+  const targetKey = targetId ? `${classroomId}:${targetId}:${issueTarget?.requestId ?? ''}` : undefined;
+  useEffect(() => {
+    if (!targetId || !targetKey || loading || listError || handledTarget.current === targetKey) return;
+    handledTarget.current = targetKey;
+    if (!groups.some((group) => group.id === targetId)) {
+      setDetailError('Không tìm thấy nhóm vấn đề trong lớp học.');
+      return;
+    }
+    void openGroup(targetId);
+  }, [groups, listError, loading, openGroup, targetId, targetKey]);
+
+  useEffect(() => {
+    if (!detail || selectedId !== detail.id) return;
+    const summary = groups.find((group) => group.id === detail.id);
+    if (summary && summary.updatedAt > detail.updatedAt) void openGroup(detail.id);
+  }, [detail, groups, openGroup, selectedId]);
+
+  useEffect(() => {
+    if (!targetKey || !targetId || selectedId !== targetId || detail?.id !== targetId
+      || scrolledTarget.current === targetKey) return;
+    document.getElementById(`issue-group-${targetId}`)?.scrollIntoView?.({ block: 'center' });
+    scrolledTarget.current = targetKey;
+  }, [detail, selectedId, targetId, targetKey]);
+
+  useEffect(() => {
+    if (!canManage || !detailCanManage || !detail || selectedId !== detail.id
+      || !groups.some((group) => group.id === detail.id)) return;
+    const key = `${detail.id}:${openVersion}:${readRetry}`;
+    if (readAttempt.current === key) return;
+    readAttempt.current = key;
+    const memberIds = detail.members.flatMap((member) => member.membershipId ? [member.membershipId] : []);
+    void codePulseApi.markIssueNotificationRead(detail.id, memberIds).catch(() => {
+      if (readAttempt.current === key) setReadError('Không thể đánh dấu thông báo nhóm đã đọc.');
+    });
+  }, [canManage, detail, detailCanManage, groups, openVersion, readRetry, selectedId]);
+
+  const detach = async (groupId: string, caseId: string) => {
+    setBusy(caseId);
+    setActionError(undefined);
+    try {
+      await codePulseApi.detachIssueGroupMember(groupId, caseId);
+      await openGroup(groupId);
+    } catch {
+      setActionError('Không thể tách ca khỏi nhóm. Vui lòng thử lại.');
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  return (
+    <div className="mt-5 rounded-lg border border-slate-200 bg-white p-4">
+      <h4 className="text-sm font-semibold text-slate-900">Nhóm vấn đề</h4>
+      {listError && <p role="alert" className="mt-2 text-sm text-red-700">{listError} <button type="button" className="underline" onClick={() => void loadGroups()}>Thử lại</button></p>}
+      {detailError && <p role="alert" className="mt-2 text-sm text-red-700">{detailError} <button type="button" className="underline" onClick={() => {
+        if (selectedId) void openGroup(selectedId);
+        else { handledTarget.current = undefined; setDetailError(undefined); setLoading(true); void loadGroups(); }
+      }}>Thử lại</button></p>}
+      {actionError && <p role="alert" className="mt-2 text-sm text-red-700">{actionError}</p>}
+      {readError && <p role="alert" className="mt-2 text-sm text-red-700">{readError} <button type="button" className="underline" onClick={() => { setReadError(undefined); setReadRetry((value) => value + 1); }}>Thử lại</button></p>}
+      {loading ? <p className="mt-2 text-sm text-slate-500">Đang tải nhóm vấn đề...</p> : groups.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-500">Chưa có nhóm vấn đề.</p>
+      ) : groups.map((group) => (
+        <div id={`issue-group-${group.id}`} key={group.id} className="mt-3 rounded-md border border-slate-200 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">{issueTypeNames[group.problemTypeId] ?? 'Vấn đề học tập'} · {group.id}</p>
+            <button type="button" className="text-sm font-semibold text-blue-700 underline" onClick={() => {
+              if (selectedId === group.id) {
+                detailRequest.current += 1;
+                readAttempt.current = undefined;
+                setSelectedId(undefined);
+                setDetail(undefined);
+              } else {
+                void openGroup(group.id);
+              }
+            }}>{selectedId === group.id ? 'Đóng nhóm' : 'Xem nhóm'}</button>
+          </div>
+          {selectedId === group.id && !detail && !detailError && <p className="mt-2 text-sm">Đang tải chi tiết nhóm...</p>}
+          {selectedId === group.id && detail?.id === group.id && (
+            <div className="mt-3 space-y-3">
+              <p className="text-sm text-slate-600">Lý do nhóm: Các ca cùng lớp, kỳ, bài lab, phiên bản và loại vấn đề.</p>
+              <p className="text-sm font-semibold">Danh sách thành viên</p>
+              {detail.members.length === 0 && <p className="text-sm text-slate-500">Không còn thành viên trong nhóm.</p>}
+              {detail.members.map((member) => (
+                <div key={member.membershipId ?? member.id} className="rounded border border-slate-200 p-3">
+                  <p className="text-sm font-semibold">
+                    {member.studentName ?? member.studentEmail} {member.studentId ? `(${member.studentId})` : ''}
+                    {member.isNew && <span className="ml-2 rounded bg-blue-100 px-2 py-1 text-xs text-blue-700">Mới</span>}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{caseStatusNames[member.status]} · {member.id}</p>
+                  {member.evidence.map((item) => <EvidenceReferences key={item.id} item={item} />)}
+                  {canManage && detailCanManage && <button type="button" disabled={Boolean(busy)} onClick={() => void detach(group.id, member.id)} className="mt-2 text-sm font-semibold text-red-700 underline disabled:opacity-50">Tách khỏi nhóm</button>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function IssueCasesPanel({ classroomId, canManage = true, issueTarget }: {
+  classroomId: string;
+  canManage?: boolean;
+  issueTarget?: IssueTarget;
+}) {
   const [cases, setCases] = useState<CodePulseIssueCase[]>([]);
   const [assessments, setAssessments] = useState<CodePulseAssessment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +270,12 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
   const [problemTypeFilter, setProblemTypeFilter] = useState('ALL');
   const [milestoneFilter, setMilestoneFilter] = useState<'ALL' | CodePulseAssessment['milestone']>('ALL');
   const [selectedStudent, setSelectedStudent] = useState('ALL');
+  const [openCases, setOpenCases] = useState<Set<string>>(() => new Set());
+  const [receiptError, setReceiptError] = useState<string>();
+  const [receiptRetry, setReceiptRetry] = useState(0);
+  const readAttempts = useRef(new Set<string>());
+  const handledTarget = useRef<string | undefined>(undefined);
+  const scrolledTarget = useRef<string | undefined>(undefined);
 
   const load = useCallback(async () => {
     try {
@@ -160,6 +364,44 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
   const filteredAssessments = assessments.filter((assessment) => (milestoneFilter === 'ALL' || assessment.milestone === milestoneFilter)
     && (!normalizedSearch || assessment.studentEmail.toLocaleLowerCase().includes(normalizedSearch)));
 
+  const targetCaseId = issueTarget?.type === 'case' ? issueTarget.id : undefined;
+  const targetKey = targetCaseId ? `${classroomId}:${targetCaseId}:${issueTarget?.requestId ?? ''}` : undefined;
+
+  useEffect(() => {
+    if (!targetCaseId || !targetKey || loading || error || handledTarget.current === targetKey) return;
+    const item = cases.find((candidate) => candidate.id === targetCaseId);
+    if (!item) {
+      setReceiptError('Không tìm thấy vấn đề được yêu cầu trong lớp học.');
+      handledTarget.current = targetKey;
+      return;
+    }
+    setSearch('');
+    setStatusFilter('ALL');
+    setProblemTypeFilter('ALL');
+    setSelectedStudent('ALL');
+    setReceiptError(undefined);
+    setOpenCases((current) => new Set([...current, targetCaseId]));
+    handledTarget.current = targetKey;
+  }, [cases, error, loading, targetCaseId, targetKey]);
+
+  useEffect(() => {
+    if (!targetKey || !targetCaseId || scrolledTarget.current === targetKey || !openCases.has(targetCaseId)
+      || !filteredCases.some((item) => item.id === targetCaseId)) return;
+    document.getElementById(`issue-case-${targetCaseId}`)?.scrollIntoView?.({ block: 'center' });
+    scrolledTarget.current = targetKey;
+  }, [targetKey, targetCaseId, openCases, filteredCases]);
+
+  useEffect(() => {
+    if (!canManage || loading || error) return;
+    for (const item of filteredCases) {
+      if (!openCases.has(item.id) || readAttempts.current.has(item.id)) continue;
+      readAttempts.current.add(item.id);
+      void codePulseApi.markIssueNotificationRead(item.id).catch(() => {
+        setReceiptError('Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.');
+      });
+    }
+  }, [canManage, error, filteredCases, loading, openCases, receiptRetry]);
+
   return (
     <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="issue-cases-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -179,6 +421,7 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
       </div>
 
       {error && <p role="alert" className="mt-4 rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {receiptError && <p role="alert" className="mt-4 text-sm text-red-700">{receiptError} <button type="button" className="underline" onClick={() => { readAttempts.current.clear(); handledTarget.current = undefined; setReceiptError(undefined); setReceiptRetry((value) => value + 1); setLoading(true); void load(); }}>Thử lại</button></p>}
 
       {loading ? (
         <p className="mt-4 text-sm text-slate-500">Loading assessments…</p>
@@ -286,7 +529,7 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredCases.map((item) => (
-                    <tr key={item.id} className="align-top hover:bg-slate-50/70">
+                    <tr id={`issue-case-${item.id}`} key={item.id} className="align-top hover:bg-slate-50/70">
                       <td className="whitespace-nowrap p-4">
                         <p className="font-medium text-slate-900">{item.studentEmail}</p>
                         <p className="mt-1 text-xs text-slate-500">Episode {item.episodeNumber} · version {item.assignmentVersionId ?? 'unknown'}</p>
@@ -299,14 +542,22 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
                         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === 'ACTIVE' ? 'bg-amber-100 text-amber-950' : item.status === 'RESOLVED' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}>{item.status}</span>
                       </td>
                       <td className="min-w-56 p-4">
-                        <details>
-                          <summary className="cursor-pointer font-medium text-amber-900 underline decoration-amber-300 underline-offset-2">Inspect {item.evidence.length} evidence item{item.evidence.length === 1 ? '' : 's'}</summary>
+                        <details open={openCases.has(item.id)}>
+                          <summary onClick={(event) => {
+                            event.preventDefault();
+                            setOpenCases((current) => {
+                              const next = new Set(current);
+                              if (next.has(item.id)) next.delete(item.id);
+                              else next.add(item.id);
+                              return next;
+                            });
+                          }} className="cursor-pointer font-medium text-amber-900 underline decoration-amber-300 underline-offset-2">Inspect {item.evidence.length} evidence item{item.evidence.length === 1 ? '' : 's'}</summary>
                           <div className="mt-2 space-y-2">{item.evidence.map((evidence) => <EvidenceReferences key={evidence.id} item={evidence} />)}</div>
                           {item.relatedTestCaseIds.length > 0 && <p className="mt-2 text-xs text-slate-600">Related tests: {item.relatedTestCaseIds.join(', ')}</p>}
                         </details>
                       </td>
                       <td className="whitespace-nowrap p-4">
-                        {item.status === 'ACTIVE' ? (
+                        {canManage && item.status === 'ACTIVE' ? (
                           <div className="flex flex-col items-start gap-2">
                             <button type="button" disabled={updatingId === item.id} onClick={() => void changeStatus(item, 'RESOLVED')} className="rounded-md bg-emerald-800 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50">Mark resolved</button>
                             <button type="button" disabled={updatingId === item.id} onClick={() => void changeStatus(item, 'DISMISSED')} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Dismiss</button>
@@ -320,6 +571,8 @@ export function IssueCasesPanel({ classroomId }: { classroomId: string }) {
               </table>
             </div>
           </div>
+
+          <IssueGroupsPanel classroomId={classroomId} canManage={canManage} issueTarget={issueTarget} />
 
           <div className="mt-6 border-t border-slate-200 pt-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
