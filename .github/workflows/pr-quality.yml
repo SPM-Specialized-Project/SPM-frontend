@@ -1,6 +1,7 @@
 name: Frontend PR Quality
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-pr-quality-${{ github.event.pull_request.number }}
+  group: frontend-pr-quality-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
