@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { INITIAL_MEMBERSHIPS } from '../data/seeds.mjs';
 
 const serverFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs');
 
 test('US-010.1 Realtime Classroom Dashboard - Permissions, Roster, Milestones & Telemetry', async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-realtime-dashboard-test-'));
+  await writeFile(path.join(dataDirectory, 'codepulse-memberships.json'), JSON.stringify([
+    ...INITIAL_MEMBERSHIPS,
+    { id: 'legacy-only', classroomId: '1', studentId: 'legacy-only', studentEmail: 'legacy-only@example.test', status: 'ACTIVE' },
+  ]));
   const server = spawn(process.execPath, [serverFile], {
     env: { ...process.env, BACKEND_PORT: '0', BACKEND_DATA_DIRECTORY: dataDirectory },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -93,6 +98,10 @@ test('US-010.1 Realtime Classroom Dashboard - Permissions, Roster, Milestones & 
     assert.ok(Array.isArray(res.data.students), 'Must contain students array');
     assert.ok(res.data.students.length > 0, 'Classroom must have enrolled students');
     assert.ok(res.data.summary, 'Must contain summary');
+    const emails = res.data.students.map((student) => student.studentEmail);
+    assert.equal(new Set(emails).size, emails.length, 'Legacy and canonical memberships must not duplicate a student');
+    assert.equal(res.data.summary.totalStudents, emails.length);
+    assert.ok(!emails.includes('legacy-only@example.test'), 'Unrelated legacy course 1 must not leak into CodePulse class-1');
     assert.equal(typeof res.data.summary.totalStudents, 'number');
     assert.equal(typeof res.data.summary.activeCount, 'number');
     assert.equal(typeof res.data.summary.staleCount, 'number');

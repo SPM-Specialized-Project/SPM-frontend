@@ -114,7 +114,7 @@ export function CaseInspection({
   }
 
   return (
-    <Dialog open onClose={close} className="relative z-50">
+    <Dialog open onClose={close} className="relative z-[110]">
       <div className="fixed inset-0 bg-slate-950/65" aria-hidden="true" />
       <div className="fixed inset-0 overflow-y-auto p-3 sm:p-8">
         <DialogPanel className="mx-auto max-w-6xl rounded-xl border border-slate-300 bg-slate-50 shadow-xl">

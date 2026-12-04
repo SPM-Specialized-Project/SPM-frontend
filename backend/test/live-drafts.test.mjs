@@ -115,6 +115,12 @@ test('SCRUM-293 streams only ephemeral code to the assigned lecturer during a li
   });
   assert.equal(published.status, 200);
   assert.equal(published.data.revision, 1);
+  const currentDraft = await request(baseUrl, route, lecturer);
+  assert.equal(currentDraft.status, 200);
+  assert.deepEqual(Object.keys(currentDraft.data.draft).sort(), ['revision', 'sourceCode', 'updatedAt']);
+  assert.equal(currentDraft.data.draft.sourceCode, 'unsaved draft');
+  assert.equal((await request(baseUrl, route, student)).status, 403);
+  assert.equal((await request(baseUrl, route, otherLecturer)).status, 403);
   const roster = await request(baseUrl, `${labsRoute}/${lab.id}/live-workspaces`, lecturer);
   assert.equal(roster.status, 200);
   assert.ok(roster.data.items.some((item) => item.workspaceId === workspaceId && item.connected));
@@ -148,6 +154,7 @@ test('SCRUM-293 streams only ephemeral code to the assigned lecturer during a li
     status: 'revoked',
   });
   assert.equal(revoked.status, 200);
+  assert.equal((await request(baseUrl, route, lecturer)).status, 403);
   let streamed = '';
   const deadline = Date.now() + 2_000;
   while (!streamed.includes('event: ended') && Date.now() < deadline) {
@@ -167,6 +174,8 @@ test('SCRUM-293 streams only ephemeral code to the assigned lecturer during a li
   assert.equal((await request(baseUrl, `${labsRoute}/${lab.id}/live-workspaces`, lecturer)).data.items
     .some((item) => item.workspaceId === workspaceId), false);
 
+  await request(baseUrl, '/api/codepulse/memberships/membership-13-student-account-1', admin, 'PATCH', { status: 'active' });
+
   const ended = await request(baseUrl, `${labsRoute}/${lab.id}`, lecturer, 'PATCH', {
     status: 'ENDED', expectedStateVersion: live.data.item.stateVersion,
   });
@@ -175,4 +184,5 @@ test('SCRUM-293 streams only ephemeral code to the assigned lecturer during a li
     publisherId: 'publisher-two', sourceCode: 'after LAB',
   })).status, 409);
   assert.equal((await request(baseUrl, `${route}/events`, lecturer)).status, 409);
+  assert.equal((await request(baseUrl, route, lecturer)).status, 409);
 });

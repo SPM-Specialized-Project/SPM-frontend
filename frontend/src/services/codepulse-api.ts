@@ -1,6 +1,7 @@
 import { useAuthStore } from '@/stores/auth.store';
 
 import { apiClient, request } from './api-client';
+import { ISSUE_NOTIFICATION_READ_EVENT } from './issue-notification-events';
 
 export type CodePulseClassroom = {
   id: string;
@@ -870,8 +871,11 @@ export const codePulseApi = {
   },
   listIssueNotifications: () =>
     request(() => apiClient.get<{ items: CodePulseIssueNotification[] }>('/codepulse/issue-notifications')),
-  markIssueNotificationRead: (id: string, visibleMemberIds?: string[]) =>
-    request(() => apiClient.post<{ read: boolean }>(`/codepulse/issue-notifications/${encodeURIComponent(id)}/read`, { visibleMemberIds })),
+  markIssueNotificationRead: async (id: string, visibleMemberIds?: string[]) => {
+    const result = await request(() => apiClient.post<{ read: boolean }>(`/codepulse/issue-notifications/${encodeURIComponent(id)}/read`, { visibleMemberIds }));
+    window.dispatchEvent(new Event(ISSUE_NOTIFICATION_READ_EVENT));
+    return result;
+  },
   subscribeIssueNotifications: (onUpdate: () => void, signal: AbortSignal) =>
     subscribeUpdates(apiClient.getUri({ url: '/codepulse/issue-notification-events' }), onUpdate, signal),
   listIssueCases: (classroomId: string) =>
@@ -1081,6 +1085,9 @@ export const codePulseApi = {
     )),
   leaveLiveDraft: (id: string, publisherId: string) =>
     request(() => apiClient.post(`/codepulse/workspaces/${encodeURIComponent(id)}/live-draft/leave`, { publisherId })),
+  getLiveDraft: (id: string) => request(() => apiClient.get<{
+    draft: { sourceCode: string; revision: number; updatedAt: string } | null;
+  }>(`/codepulse/workspaces/${encodeURIComponent(id)}/live-draft`)),
   subscribeLiveDraft(workspaceId: string, onEvent: (event: CodePulseLiveDraftEvent) => void, signal: AbortSignal) {
     const url = apiClient.getUri({ url: `/codepulse/workspaces/${encodeURIComponent(workspaceId)}/live-draft/events` });
     const token = useAuthStore.getState().token;
