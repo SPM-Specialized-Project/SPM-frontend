@@ -4,6 +4,10 @@ CodePulse stores one asynchronous assessment record for each saved, run, or subm
 
 Immutable submissions queue a sandbox execution against their pinned assignment version after the submission is accepted. The assessment worker waits for that execution result in the background; the submission endpoint does not wait for AI inference or test completion. If the runner cannot accept the job, the assessment records an infrastructure failure and does not create an issue case.
 
+A source citation proves where a quotation came from, not that the diagnosis follows from it. `INFINITE_RECURSION` additionally requires a recursive call cycle in supported Python/C++ function syntax, an explicit unconditional loop, or a runner recursion/stack-overflow trace. Comments, printed strings, fixed output and missing input alone do not qualify. Unsupported syntax remains insufficient evidence until corroborated; this conservative gate is not a complete termination proof or independent model-quality evaluation. Existing historical cases are retained for lecturer review rather than rewritten.
+
+Live code remains ephemeral and lecturer-authorized. If an SSE body stalls behind a tunnel, the viewer recovers the current draft through an uncached authorized GET; this endpoint checks current LAB and membership access on every request and exposes no publisher ID or replay history. Debian Nginx disables buffering/compression for event streams. Notification consumers refresh after a successful read receipt and periodically recover from a stalled notification stream.
+
 ## Local AI providers
 
 The default provider is Ollama using `qwen3:4b`. It uses `http://127.0.0.1:11434/api/chat` on other platforms and discovers the Windows host address from the default route when the backend runs inside WSL2. Set `CODEPULSE_OLLAMA_ENDPOINT` to override the endpoint:

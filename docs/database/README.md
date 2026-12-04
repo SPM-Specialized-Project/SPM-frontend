@@ -65,7 +65,7 @@ Stop writers and preserve a copy of the data directory before preflight/import. 
 
 Duplicate identities, broken enforced parent links, invalid top-level shapes and invalid backup hashes stop import. PostgreSQL constraints provide a second check. All entity writes, value comparisons and the import marker commit together. Errors roll back the import. Reapplying exactly the same dataset is a no-op; a different dataset requires an empty destination, protecting existing application data.
 
-The checked-in legacy snapshot currently has two orphan assignment versions: `problem-2-v2` references missing `problem-2`, and `problem-draft-v1` references missing `problem-draft`. Preflight reports both. Recover the real parent records from authoritative data or explicitly decide how to handle those historical rows in a reviewed copy before importing. The tool does not invent parent assignments, drop rows or modify the source directory. The deployed host's dataset must be checked independently.
+Historical snapshots can retain assignment versions after their draft parents were deleted. Preflight recovers those missing parents as explicit `ARCHIVED` tombstones (`legacyDeleted: true`), deriving only identity/context from the retained versions. This includes `problem-2-v2` and `problem-draft-v1` in the checked-in snapshot. Tombstones preserve version history and satisfy the parent relationship; they do not reconstruct an editable original draft and are hidden from active assignment lists. Recovery is reported in preflight, does not drop versions or modify the source directory, and still rejects conflicting identities/context or other invalid enforced references. Check the deployed host's dataset independently.
 
 ## Debian 13 cutover
 
@@ -79,7 +79,7 @@ The deploy uses persistent Node and npm copied from setup-node, even when sudo s
 4. Start the new database release. Subsequent deployments run migrations and skip JSON import; they preserve database writes and do not stop the old service during preparation.
 5. Local and public Actions verification require `/api/health` to report `storage: postgresql`.
 
-If validation/import fails and the database confirms no import committed, the previous backend is restarted. If commit status is unknown, the cutover guard is retained and writers stay stopped. If import committed but a later deployment step fails, retry the database release; do not start the old JSON writer. The importer never invents parents or drops orphan records. Invalid legacy data must still be repaired using authoritative records before import can pass.
+If validation/import fails and the database confirms no import committed, the previous backend is restarted. If commit status is unknown, the cutover guard is retained and writers stay stopped. If import committed but a later deployment step fails, retry the database release; do not start the old JSON writer. Missing historical assignment parents use the tombstone recovery described above. Other invalid legacy data must still be repaired using authoritative records before import can pass.
 
 For an external database, the host administrator can explicitly enable DATABASE_AUTO_BOOTSTRAP=true to permit this controlled first import, or perform a reviewed manual import. Managed stack credentials are reused, not rotated on every Actions run; missing credentials for an existing volume fail closed.
 
