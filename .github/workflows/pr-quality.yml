@@ -46,6 +46,14 @@ jobs:
       - name: Type check
         run: npm run check-types
 
+      - name: Test classroom monitoring regressions
+        run: |
+          npx vitest run --maxWorkers=1 \
+            'src/features/~_private/~course/~$id/components/realtime-classroom-dashboard.test.tsx' \
+            'src/features/~_private/~course/~$id/components/lecturer-live-inspection.test.tsx' \
+            'src/features/~_private/~course/~$id/components/issue-notification-navigation.test.tsx' \
+            src/services/issue-notification-events.test.ts
+
       - name: Build
         run: npm run build
 
