@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -208,7 +209,7 @@ describe('RealtimeClassroomDashboard (UI-04)', () => {
     await waitFor(() => {
       expect(screen.getByText('5/5 Passed')).toBeInTheDocument();
       expect(screen.getByText('2/5 Passed')).toBeInTheDocument();
-      expect(screen.getByText('Đã nộp bài')).toBeInTheDocument();
+      expect(within(screen.getByRole('row', { name: /Nguyễn Văn An/ })).getByText('Đã nộp bài')).toBeInTheDocument();
       expect(screen.getByText('Đang chạy test')).toBeInTheDocument();
       expect(screen.getByText('Chưa bắt đầu')).toBeInTheDocument();
     });
@@ -222,5 +223,23 @@ describe('RealtimeClassroomDashboard (UI-04)', () => {
       expect(screen.getByText('Cảnh báo khó khăn')).toBeInTheDocument();
       expect(screen.getByText('Chưa đánh giá')).toBeInTheDocument();
     });
+  });
+
+  it('removes every nonmatching row even when legacy student IDs collide', async () => {
+    vi.mocked(codePulseApi.getRealtimeDashboard).mockResolvedValue({ status: 200, data: {
+      ...mockDashboardData,
+      students: mockDashboardData.students.map((student) => ({ ...student, studentId: 'legacy-id-collision' })),
+    } });
+    render(<RealtimeClassroomDashboard classroomId="class-1" />);
+    await screen.findByText('Nguyễn Văn An');
+    const search = screen.getByPlaceholderText(/Tìm theo tên, email, MSSV/i);
+    fireEvent.change(search, { target: { value: 'khong-ton-tai-MANUAL-S5' } });
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    expect(screen.queryByText('Trần Thị Bình')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lê Hoàng Cúc')).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cần hỗ trợ \(Alert\)/i }));
+    expect(screen.getByText('Trần Thị Bình')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(2);
   });
 });

@@ -74,6 +74,23 @@ async function waitForTerminal(service, count) {
   throw new Error(`Expected ${count} terminal assessments: ${JSON.stringify(items.map(({ id, state, eventSequence, resultCode }) => ({ id, state, eventSequence, resultCode })))}`);
 }
 
+test('rejects a real-source print quotation mislabeled as infinite recursion', async (t) => {
+  const source = '# MANUAL-S5 live revision A\nprint(120)';
+  const service = createIssueDetectionService({
+    file: await createStore(t),
+    evaluate: async (input) => ({ findings: [{
+      problemTypeId: 'INFINITE_RECURSION', rationale: 'The fixed print has no recursion base case.',
+      evidence: [{ kind: 'CODE', snapshotId: input.snapshot.id, lineStart: 1, lineEnd: 2, excerpt: source }],
+    }] }),
+    resolveSnapshot: async (id) => ({ id, sourceCode: source, hash: id, revision: 1 }),
+  });
+  await service.trigger(triggerInput('print-only', { sourceCode: source }));
+  const [assessment] = await waitForTerminal(service, 1);
+  assert.equal(assessment.state, 'INSUFFICIENT_EVIDENCE');
+  assert.equal(assessment.resultCode, 'NO_VERIFIABLE_TAXONOMY_MATCH');
+  assert.deepEqual(await service.listIssueCases('class-1'), []);
+});
+
 test('SCRUM-75: sequences concurrent events, deduplicates retries, and appends evidence to one active case', async (t) => {
   const file = await createStore(t);
   const evaluationOrder = [];

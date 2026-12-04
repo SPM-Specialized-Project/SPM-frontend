@@ -14,6 +14,7 @@ import NotificationPopup from '@/components/study-layout/notification-popup';
 // import vndFormat from '@/helpers/currency-format';
 import handleAxiosError from '@/helpers/handle-axios-error';
 import { codePulseApi, type CodePulseIssueNotification } from '@/services/codepulse-api';
+import { ISSUE_NOTIFICATION_READ_EVENT } from '@/services/issue-notification-events';
 import { useAuthStore } from '@/stores';
 // import { useUserStore } from '@/stores';
 import { User } from '@/types';
@@ -72,10 +73,15 @@ const Header = ({
       }
     };
     refreshNotifications.current = () => { void load(); };
+    const refresh = () => { void load(); };
+    window.addEventListener(ISSUE_NOTIFICATION_READ_EVENT, refresh);
+    const poll = window.setInterval(refresh, 15_000);
     void load();
     codePulseApi.subscribeIssueNotifications(refreshNotifications.current, stream.signal);
     return () => {
       stream.abort();
+      window.removeEventListener(ISSUE_NOTIFICATION_READ_EVENT, refresh);
+      window.clearInterval(poll);
       notificationRequest.current += 1;
       refreshNotifications.current = () => {};
     };

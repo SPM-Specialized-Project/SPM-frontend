@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { ApiError } from '@/services/api-client';
 import {
   codePulseApi,
   type CodePulseLiveDraftEvent,
@@ -73,13 +74,20 @@ export function LecturerLiveInspection({ classroomId, labId, live }: {
       return () => { active = false; };
     }
     const controller = new AbortController();
+    let lastDraftAt = 0;
+    let polling = false;
+    let ended = false;
+    let eventVersion = 0;
     const onEvent = (event: CodePulseLiveDraftEvent) => {
       if (!active) return;
+      if (event.type !== 'transport-error') eventVersion += 1;
       if (event.type === 'draft' && event.draft) {
+        lastDraftAt = Date.now();
         setDraft((current) => !current || event.draft!.revision > current.revision ? event.draft : current);
         setStatus('live');
         setRetryNeeded(false);
       } else if (event.type === 'ended') {
+        ended = true;
         setDraft(undefined);
         setStatus(event.reason === 'forbidden' ? 'forbidden' : 'ended');
         setRetryNeeded(false);
@@ -88,12 +96,35 @@ export function LecturerLiveInspection({ classroomId, labId, live }: {
         setStatus('stale');
         setRetryNeeded(false);
       } else if (event.type === 'transport-error') {
-        setStatus('stale');
+        if (Date.now() - lastDraftAt >= 8_000) setStatus('stale');
         setRetryNeeded(true);
       }
     };
     codePulseApi.subscribeLiveDraft(selectedId, onEvent, controller.signal);
-    return () => { active = false; controller.abort(); };
+    // Some tunnel/proxy paths deliver SSE headers but stall the body. Recover
+    // from the same ephemeral store through an equally authorized, uncached GET.
+    const recoverDraft = async () => {
+      if (!active || ended || polling || Date.now() - lastDraftAt < 8_000) return;
+      polling = true;
+      const beforeRequest = eventVersion;
+      try {
+        const result = await codePulseApi.getLiveDraft(selectedId);
+        if (!active || ended || eventVersion !== beforeRequest) return;
+        if (result.data.draft) onEvent({ type: 'draft', draft: result.data.draft });
+        else onEvent({ type: 'disconnected' });
+      } catch (reason) {
+        if (!active || ended) return;
+        if (reason instanceof ApiError && [401, 403, 409].includes(reason.status)) {
+          onEvent({ type: 'ended', reason: reason.status === 409 ? 'lab-ended' : 'forbidden' });
+          controller.abort();
+        } else setStatus('stale');
+      } finally {
+        polling = false;
+      }
+    };
+    void recoverDraft();
+    const recoveryTimer = window.setInterval(() => void recoverDraft(), 5_000);
+    return () => { active = false; controller.abort(); window.clearInterval(recoveryTimer); };
   }, [selectedId, activeLive, retry]);
 
   useEffect(() => {

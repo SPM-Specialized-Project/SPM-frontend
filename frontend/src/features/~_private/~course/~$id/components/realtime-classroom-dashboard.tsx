@@ -470,7 +470,7 @@ export function RealtimeClassroomDashboard({
 
                 return (
                   <tr
-                    key={student.studentId}
+                    key={student.studentEmail}
                     className={`transition hover:bg-slate-50/80 ${
                       hasAlert ? 'bg-rose-50/30' : ''
                     }`}

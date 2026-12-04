@@ -182,7 +182,7 @@ function CourseDetailsComponent() {
     );
   }
 
-  if (userLocalStore?.isCoordinator) {
+  if (getCurrentViewerContext().viewerRole === 'coordinator') {
     return (
       <StudyLayout>
         <CoordinatorCourseView

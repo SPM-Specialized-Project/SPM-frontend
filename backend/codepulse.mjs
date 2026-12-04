@@ -2266,16 +2266,22 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const assessments = await issueDetection.listAssessments(item.id);
     const issueCases = await issueDetection.listIssueCases(item.id);
 
-    const classroomMembers = memberships.filter((member) =>
-      (belongsToClassroom(member, item.id) || belongsToClassroom(member, membershipClassroomId(item.id)))
-      && isActiveMembership(member)
-      && member.role !== 'lecturer'
-    );
+    // CodePulse classroom IDs and legacy course IDs are different scopes:
+    // class-1 must not inherit students from the unrelated legacy course 1.
+    // Deduplicate the canonical roster before counting or rendering row keys.
+    const rosterByStudent = new Map();
+    const memberEmail = (member) => normalizeEmail(member.studentEmail ?? member.userEmail ?? member.email);
+    for (const member of memberships.filter((member) => belongsToClassroom(member, item.id))) {
+      const identity = memberEmail(member) || member.studentId || member.id;
+      if (identity && !rosterByStudent.has(identity)) rosterByStudent.set(identity, member);
+    }
+    const classroomMembers = [...rosterByStudent.values()].filter((member) =>
+      isActiveMembership(member) && member.role !== 'lecturer');
 
     const studentList = classroomMembers.map((member) => {
       const studentEmail = normalizeEmail(member.studentEmail ?? member.userEmail ?? member.email);
       let studentWorkspaces = allWorkspaces.filter((ws) =>
-        (ws.classroomId === item.id || ws.classroomId === membershipClassroomId(item.id))
+        ws.classroomId === item.id
         && normalizeEmail(ws.ownerEmail) === studentEmail
       );
 
@@ -3021,11 +3027,22 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
 
   
   if (parts[2] === 'workspaces' && parts[3] && parts[4] === 'live-draft') {
-    const { workspace, classroomItem, lab, open } = await liveWorkspaceContext(parts[3]);
+    const { workspace, classroomItem, lab, member, open } = await liveWorkspaceContext(parts[3]);
     const isOwner = user.role === 'student' && normalizeEmail(user.email) === normalizeEmail(workspace.ownerEmail);
     const isViewer = isLiveLecturer(classroomItem);
     if (!isOwner && !isViewer) deny();
     const action = parts[5];
+    if (request.method === 'GET' && !action) {
+      if (!isViewer) deny();
+      if (!member) deny();
+      if (!open) throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+      const draft = liveDrafts.current(workspace.id);
+      response.setHeader('Cache-Control', 'no-store');
+      sendJson(response, 200, { draft: draft ? {
+        sourceCode: draft.sourceCode, revision: draft.revision, updatedAt: draft.updatedAt,
+      } : null });
+      return;
+    }
     if (request.method === 'GET' && action === 'events') {
       if (!isViewer) deny();
       if (!open) throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');

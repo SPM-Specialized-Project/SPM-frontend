@@ -3,6 +3,7 @@ import { issueStateRepository } from './repositories/index.mjs';
 import path from 'node:path';
 
 import { defaultOllamaEndpoint } from './ollama-endpoint.mjs';
+import { supportsNontermination } from './issue-type-evidence.mjs';
 
 export const APPROVED_PROBLEM_TYPES = [
   {
@@ -156,6 +157,7 @@ const aiMessages = (input) => [
       'Return only JSON: {"findings":[{"problemTypeId":"...","rationale":"...","evidence":[{"kind":"CODE","snapshotId":"...","lineStart":1,"lineEnd":1,"excerpt":"exact lines"},{"kind":"TEST","executionId":"...","testCaseId":"...","status":"WRONG_ANSWER"},{"kind":"EVENT","eventId":"..."}]}]}. For TEST references, executionId must equal executionContextId in the input.',
       'Cite only exact source lines or concrete execution events and failed test cases provided in the input.',
       'Each finding needs at least one CODE or TEST reference. For CODE, lineStart and lineEnd are inclusive and must span every line in excerpt.',
+      'INFINITE_RECURSION requires an actual recursive call cycle, an unconditional nonterminating loop, or a concrete stack-overflow/RecursionError trace. A fixed print, missing input, or wrong output alone does not support this type.',
       'Use an empty findings array when evidence is insufficient or the issue type is outside the approved taxonomy.',
     ].join(' '),
   },
@@ -614,6 +616,8 @@ export function createIssueDetectionService({ file, evaluate = createProvider(),
         if (!type || rationale.length < 12) continue;
         const references = modelEvidenceIsVerifiable(finding, { ...assessment, analysisInput }, execution);
         if (!references.some((reference) => reference.kind === 'CODE' || reference.kind === 'TEST')) continue;
+        if (type.id === 'INFINITE_RECURSION'
+          && !supportsNontermination(snapshot.sourceCode, execution)) continue;
         stagedFindings.push({ type, rationale, references });
       }
 
