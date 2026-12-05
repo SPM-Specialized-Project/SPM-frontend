@@ -197,6 +197,7 @@ function RouteComponent() {
             <input
               id="email"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
@@ -222,6 +223,7 @@ function RouteComponent() {
               <input
                 id="password"
                 type={viewPassword && password ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);

@@ -91,5 +91,28 @@
     "verificationStatus": "VERIFIED",
     "verifiedAt": "2026-09-28T17:37:11.070Z",
     "verifiedBy": "tutor@gmail.com"
+  },
+  {
+    "id": "problem-2",
+    "classroomId": "class-1",
+    "title": "Doubly Linked List",
+    "runtime": "PYTHON",
+    "status": "ARCHIVED",
+    "legacyDeleted": true,
+    "legacyRecovery": {
+      "reason": "assignment-parent-missing-with-retained-versions",
+      "versionIds": ["problem-2-v2"]
+    }
+  },
+  {
+    "id": "problem-draft",
+    "classroomId": "class-1",
+    "title": "Unpublished draft",
+    "status": "ARCHIVED",
+    "legacyDeleted": true,
+    "legacyRecovery": {
+      "reason": "assignment-parent-missing-with-retained-versions",
+      "versionIds": ["problem-draft-v1"]
+    }
   }
 ]
