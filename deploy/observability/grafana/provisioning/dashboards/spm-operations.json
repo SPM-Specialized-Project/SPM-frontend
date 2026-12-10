@@ -337,7 +337,7 @@
     {
       "id": 5,
       "title": "Dependency HTTP health",
-      "type": "stat",
+      "type": "bargauge",
       "gridPos": {
         "x": 0,
         "y": 5,
@@ -365,8 +365,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
               }
             ]
           },
@@ -384,11 +388,18 @@
                 }
               }
             }
-          ]
+          ],
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
       "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "valueMode": "text",
+        "namePlacement": "left",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -396,16 +407,9 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name",
-        "colorMode": "value",
-        "graphMode": "area",
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
+        "text": {
+          "titleSize": 12,
+          "valueSize": 18
         }
       }
     },
