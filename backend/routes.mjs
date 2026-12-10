@@ -393,7 +393,17 @@ async function routeRequest(request, response) {
     ensureClassroomExists(classroomId);
     const membershipId = parts[4];
     if (viewerRole === 'lecturer') {
-      if (!isAssignedLecturer(classroomId, viewerEmail)) {
+      // Course 13's roster is an alias for class-1, not every classroom in
+      // that course. Honor its current assigned lecturer without granting a
+      // lecturer from class-2 access to class-1's membership mutations.
+      const canonicalClassroomId = String(classroomId) === DSA_COURSE_ID
+        ? DSA_ROSTER_CLASSROOM_ID : String(classroomId);
+      const assignedCodePulseLecturer = (await getCodePulseClassrooms()).some((classroom) =>
+        classroom.id === canonicalClassroomId && (
+          normalizeEmail(classroom.lecturerEmail) === normalizeEmail(viewerEmail)
+          || classroom.managerEmails?.some((email) => normalizeEmail(email) === normalizeEmail(viewerEmail))
+        ));
+      if (!isAssignedLecturer(classroomId, viewerEmail) && !assignedCodePulseLecturer) {
         throw apiError(403, 'FORBIDDEN', 'Bạn không được phân công classroom này.');
       }
     }
