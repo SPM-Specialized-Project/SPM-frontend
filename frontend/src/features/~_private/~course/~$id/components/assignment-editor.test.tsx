@@ -25,6 +25,7 @@ it('refreshes published versions after publication without a page reload', async
     id: 'echo', classroomId: 'class-1', title: 'Echo', status: 'PUBLISHED', runtime: 'PYTHON',
     description: 'Echo input', constraints: '', inputFormat: 'one line', outputFormat: 'same line',
     referenceSolution: 'print(input())', cpuTimeLimitMs: 1000, memoryLimitMb: 128,
+    verificationStatus: 'VERIFIED', verifiedAt: '2026-12-10T00:00:00Z', verifiedBy: 'lecturer@gmail.com',
     testCases: [], comparator: { normalizeLineEndings: true, trimTrailingNewline: true },
   } as CodePulseAssignment;
   const version = (number: number) => ({ id: `echo-v${number}`, assignmentId: 'echo',
@@ -39,7 +40,7 @@ it('refreshes published versions after publication without a page reload', async
   render(<AssignmentEditor classroomId="class-1" canEdit />);
   expect(await screen.findByText('Version 1', { exact: true })).toBeVisible();
   await waitFor(() => expect(screen.getByLabelText('Title', { exact: true })).toHaveValue('Echo'));
-  fireEvent.click(screen.getByRole('button', { name: 'Publish', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
   await waitFor(() => expect(codePulseApi.publishAssignment).toHaveBeenCalled());
   expect(await screen.findByText('Version 2', { exact: true })).toBeVisible();
   expect(codePulseApi.listPublishedAssignmentVersions).toHaveBeenCalledTimes(2);
