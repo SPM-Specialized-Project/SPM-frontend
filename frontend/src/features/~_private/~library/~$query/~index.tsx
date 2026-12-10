@@ -66,6 +66,7 @@ function RouteComponent() {
         <h1 className="text-4xl font-bold text-gray-800" style={{ fontFamily: 'Archivo' }}>Kết quả tìm kiếm</h1>
       </div>
 
+      <p role="note" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Danh mục minh họa. Kết quả và trạng thái mượn sách là dữ liệu mẫu, chưa kết nối thư viện.</p>
       <div className="rounded-lg border border-gray-500 bg-white p-6 shadow-sm" style={{ fontFamily: 'Archivo' }}>
         <h2 className="mb-4 text-xl font-semibold text-gray-700">Tìm kiếm: "{query}"</h2>
         <form onSubmit={handleNewSearch} className="mb-6">

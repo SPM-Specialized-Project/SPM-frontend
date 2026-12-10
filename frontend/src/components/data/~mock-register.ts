@@ -154,13 +154,13 @@ export const pastRegistrationStore = createRemoteDataStore(
  * If Name/email are not provided, a random name from NAMES_POOL is used
  * and an email generated.
  */
-export function createPastRegistration(input: Partial<PastRegistration> & {
+export async function createPastRegistration(input: Partial<PastRegistration> & {
   course: DropdownOption;
   language: DropdownOption;
   sessionType: DropdownOption;
   location?: DropdownOption;
   specialRequest: string;
-}): PastRegistration {
+}): Promise<PastRegistration> {
   const name = input.Name ?? NAMES_POOL[Math.floor(Math.random() * NAMES_POOL.length)].name;
   const email = input.Email ?? createFakeEmail(name);
   const id = `reg-${Date.now()}`;
@@ -176,7 +176,15 @@ export function createPastRegistration(input: Partial<PastRegistration> & {
     status: 'Pending',
     createdAt: new Date().toISOString(),
   };
-  return pastRegistrationStore.create(record);
+  const response = await api.createRegistration({
+    ...getCurrentViewerContext(),
+    registrationType: 'student',
+    item: { ...record, ownerRole: 'student', ownerEmail: email },
+  });
+  // Publish only the record acknowledged by the server. Failed requests must
+  // leave the form available for retry without an optimistic history entry.
+  pastRegistrationStore.upsert(response.data.item);
+  return response.data.item;
 }
 
 export function deletePastRegistration(id: string): boolean {
