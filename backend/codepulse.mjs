@@ -888,6 +888,21 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
           : 'OUTSIDE_LAB',
     };
   };
+  const newLabWorkspace = (lab, assignment, member, now) => ({
+    id: `workspace-${lab.id}-${assignment.id}-${member.id}`,
+    classroomId: lab.classroomId,
+    termId: lab.termId,
+    labId: lab.id,
+    labAssignmentId: assignment.id,
+    assignmentId: assignment.assignmentId,
+    assignmentVersionId: assignment.assignmentVersionId,
+    ownerEmail: member.studentEmail ?? member.userEmail,
+    sourceCode: assignment.starterCode ?? '',
+    revision: 0,
+    executionResult: null,
+    hintProgress: [],
+    updatedAt: now,
+  });
   const labView = (lab) => ({
     ...lab,
     stateVersion: Number.isInteger(lab.stateVersion) ? lab.stateVersion : 0,
@@ -2051,6 +2066,27 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   if (parts[2] === 'classrooms' && parts[3] && parts[4] === 'labs' && !parts[5] && request.method === 'GET') {
     const classroomItem = classroom(parts[3]);
     if (!canAccessClass(classroomItem)) deny();
+    // A student may be enrolled after a LAB was created. Materialize only
+    // their missing version-pinned workspaces, preserving all existing work.
+    if (user.role === 'student' && isCurrentStudentTerm(term(classroomItem.termId))) {
+      const member = memberships.find((candidate) => belongsToClassroom(candidate, classroomItem.id)
+        && isActiveMembership(candidate)
+        && normalizeEmail(candidate.studentEmail ?? candidate.userEmail) === normalizeEmail(user.email));
+      if (!member) deny();
+      const existingIds = new Set((await readRecords(workspaceFile, initialWorkspaces)).map((item) => item.id));
+      const now = new Date().toISOString();
+      const missing = labs.filter((lab) => lab.classroomId === classroomItem.id)
+        .flatMap((lab) => lab.assignments.map((assignment) => newLabWorkspace(lab, assignment, member, now)))
+        .filter((workspace) => !existingIds.has(workspace.id));
+      if (missing.length) {
+        await mutate(workspaceFile, initialWorkspaces, (records) => {
+          const currentIds = new Set(records.map((record) => record.id));
+          for (const workspace of missing) {
+            if (!currentIds.has(workspace.id)) records.push(workspace);
+          }
+        });
+      }
+    }
     const items = labs
       .filter((item) => item.classroomId === classroomItem.id)
       .filter((item) => user.role !== 'student'
@@ -2167,22 +2203,8 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       belongsToClassroom(member, classroomItem.id) && isActiveMembership(member));
     await mutate(workspaceFile, initialWorkspaces, (records) => {
       for (const member of activeStudents) {
-        const ownerEmail = member.studentEmail ?? member.userEmail;
         for (const assignment of item.assignments) {
-          records.push({
-            id: `workspace-${item.id}-${assignment.id}-${member.id}`,
-            classroomId: classroomItem.id,
-            termId: classroomItem.termId,
-            labId: item.id,
-            labAssignmentId: assignment.id,
-            assignmentId: assignment.assignmentId,
-            assignmentVersionId: assignment.assignmentVersionId,
-            ownerEmail,
-            sourceCode: assignment.starterCode,
-            executionResult: null,
-            hintProgress: [],
-            updatedAt: now,
-          });
+          records.push(newLabWorkspace(item, assignment, member, now));
         }
       }
       return true;
