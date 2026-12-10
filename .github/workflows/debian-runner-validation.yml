@@ -1,16 +1,6 @@
 name: Debian Runner Validation
 on:
   workflow_dispatch:
-    inputs:
-      operation:
-        description: Validate disposable database or prepare the live observability dashboard
-        type: choice
-        options: [database-validation, observability]
-        default: database-validation
-      session_public_key:
-        description: Optional PEM public key to encrypt a browser session for the operator
-        type: string
-        required: false
 permissions:
   contents: read
 concurrency:
@@ -18,7 +8,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   debian-runner:
-    if: inputs.operation != 'observability'
     name: Validate automated database release on Debian runner
     runs-on: [self-hosted, linux, x64, debian-13]
     timeout-minutes: 25
@@ -36,61 +25,3 @@ jobs:
       - name: Clean up only the disposable validation project
         if: always()
         run: node deploy/test/run-database-harness.mjs --cleanup
-  observability:
-    if: inputs.operation == 'observability'
-    name: Configure real Debian telemetry and SPM dashboard
-    runs-on: [self-hosted, linux, x64, debian-13]
-    timeout-minutes: 15
-    concurrency:
-      group: spm-git-platform-deploy
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install persistent metrics, logs and dashboard
-        env:
-          RUNNER_SUDO_PASSWORD: ${{ secrets.RUNNER_SUDO_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! sudo -n true 2>/dev/null; then
-            test -n "$RUNNER_SUDO_PASSWORD"
-            printf '%s\n' "$RUNNER_SUDO_PASSWORD" | sudo -S -v
-          fi
-          sudo -n bash deploy/observability/install-host.sh
-      - name: Verify actual host metrics and datasource queries
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker ps --filter label=com.docker.compose.project=spm-observability --format 'table {{.Names}}\t{{.Status}}'
-          prometheus_id="$(docker ps -q --filter label=com.docker.compose.project=spm-observability --filter label=com.docker.compose.service=prometheus)"
-          docker exec "$prometheus_id" promtool check config /etc/prometheus/prometheus.yml
-          for attempt in $(seq 1 30); do
-            if docker exec "$prometheus_id" wget -qO- 'http://localhost:9090/api/v1/query?query=node_memory_MemTotal_bytes' | python3 -c 'import json,sys; assert json.load(sys.stdin)["data"]["result"]'; then break; fi
-            test "$attempt" -lt 30
-            sleep 2
-          done
-          echo '### SPM Grafana: real Debian host metrics + endpoint probes + backend logs' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Dashboard path: /observation/grafana/d/spm-operations/spm-operations' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Ollama HTTP availability does not establish successful inference.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Prepare encrypted operator browser session
-        if: inputs.session_public_key != ''
-        env:
-          SESSION_PUBLIC_KEY: ${{ inputs.session_public_key }}
-          RUNNER_SUDO_PASSWORD: ${{ secrets.RUNNER_SUDO_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! sudo -n true 2>/dev/null; then
-            printf '%s\n' "$RUNNER_SUDO_PASSWORD" | sudo -S -v
-          fi
-          install -d -m 0700 "$RUNNER_TEMP/spm-grafana-session"
-          printf '%s\n' "$SESSION_PUBLIC_KEY" > "$RUNNER_TEMP/spm-grafana-session/public.pem"
-          sudo -n python3 deploy/observability/operator-session.py "$RUNNER_TEMP/spm-grafana-session/public.pem" "$RUNNER_TEMP/spm-grafana-session/session.enc"
-      - uses: actions/upload-artifact@v7
-        if: inputs.session_public_key != ''
-        with:
-          name: grafana-encrypted-operator-session
-          path: ${{ runner.temp }}/spm-grafana-session/session.enc
-          retention-days: 1
