@@ -19,6 +19,7 @@ import { StudentLabWorkspace } from './student-lab-workspace';
 type LabSessionManagementProps = {
   classrooms: CodePulseClassroom[];
   role?: string;
+  publicationRevision?: number;
 };
 
 type SelectedProblem = {
@@ -262,6 +263,7 @@ function LecturerLabSubmissions({
 export function LabSessionManagement({
   classrooms,
   role,
+  publicationRevision = 0,
 }: LabSessionManagementProps) {
   const [classroomId, setClassroomId] = useState('');
   const [versions, setVersions] = useState<CodePulseAssignmentVersion[]>([]);
@@ -319,7 +321,7 @@ export function LabSessionManagement({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, publicationRevision]);
 
   const selectedIds = useMemo(
     () => new Set(selectedProblems.map((item) => item.assignmentVersionId)),

@@ -1003,6 +1003,7 @@ export function DsaLabManagement({
   const [resetReviewTermId, setResetReviewTermId] = useState('');
   const [termFilter, setTermFilter] = useState('current');
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>();
+  const [publicationRevision, setPublicationRevision] = useState(0);
   const handledIssueTarget = useRef<string | undefined>(undefined);
   const [resetAction, setResetAction] = useState<'start' | 'execute' | 'acknowledge'>();
   const isStudent = role === 'student';
@@ -1832,6 +1833,7 @@ export function DsaLabManagement({
               classroomId={assignmentClassroomId}
               classroom={assignmentClassroom}
               canEdit
+              onPublished={() => setPublicationRevision((current) => current + 1)}
             />
           ) : (
             <AssignmentEditor
@@ -1840,7 +1842,7 @@ export function DsaLabManagement({
               canEdit={false}
             />
           ))}
-        <LabSessionManagement classrooms={classrooms} role={role} />
+        <LabSessionManagement classrooms={classrooms} role={role} publicationRevision={publicationRevision} />
       </div>
     </section>
   );
