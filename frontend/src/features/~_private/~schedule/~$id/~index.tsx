@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 
 import { courseStore } from '@/components/data/~mock-courses'
-import { getAllNames } from '@/components/data/~mock-names'
 import { deleteSession, sessionStore, type Session, updateSession } from '@/components/data/~mock-session'
 import { useDataStore } from '@/services/use-data-store'
 
@@ -31,11 +30,8 @@ function RouteComponent() {
 
   // load session from the API-backed store
   const session = id ? sessions.find((item) => item.id === id) : undefined
-  // Build a shared mock members fallback (synchronized across components)
-  const mockMembers = getAllNames().map((m) => ({ id: String(m.id), name: m.name }))
-
   // build a members list normalized to { id: string; name: string }
-  const membersList = session?.members?.map((m) => ({ id: String(m.id), name: m.name })) ?? mockMembers
+  const membersList = session?.members?.map((m) => ({ id: String(m.id), name: m.name })) ?? []
 
   // State cho các trường trong form
   const [sessionType, setSessionType] = useState<'offline' | 'online'>('offline')
