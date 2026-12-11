@@ -19,6 +19,7 @@ type AssignmentEditorProps = {
   classroomId?: string;
   classroom?: CodePulseClassroom;
   canEdit: boolean;
+  onPublished?: () => void;
 };
 
 type AssignmentForm = Omit<CodePulseAssignmentInput, 'id'> & { id?: string };
@@ -66,9 +67,10 @@ const toForm = (assignment: CodePulseAssignment): AssignmentForm => ({
 const statusLabel = (assignment: CodePulseAssignment) =>
   assignment.status === 'PUBLISHED' ? 'Published' : 'Draft';
 
-export function AssignmentEditor({ classroomId, classroom, canEdit }: AssignmentEditorProps) {
+export function AssignmentEditor({ classroomId, classroom, canEdit, onPublished }: AssignmentEditorProps) {
   const [assignments, setAssignments] = useState<CodePulseAssignment[]>([]);
   const [versions, setVersions] = useState<CodePulseAssignmentVersion[]>([]);
+  const [publicationRevision, setPublicationRevision] = useState(0);
   const [versionHistory, setVersionHistory] = useState<CodePulseVersionHistory>();
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string>();
@@ -126,7 +128,7 @@ export function AssignmentEditor({ classroomId, classroom, canEdit }: Assignment
         if (active) setVersions([]);
       });
     return () => { active = false; };
-  }, [classroomId]);
+  }, [classroomId, publicationRevision]);
 
   useEffect(() => {
     if (selectedAssignment) setForm(toForm(selectedAssignment));
@@ -243,6 +245,8 @@ export function AssignmentEditor({ classroomId, classroom, canEdit }: Assignment
       const response = await codePulseApi.publishAssignment(classroomId, saved.id);
       setAssignments((current) => current.map((item) => item.id === saved.id ? response.data.item : item));
       setForm(toForm(response.data.item));
+      setPublicationRevision((current) => current + 1);
+      onPublished?.();
       toast.success('Assignment đã được publish.');
     } catch (reason: unknown) {
       applyApiError(reason, 'Không thể publish assignment.');
