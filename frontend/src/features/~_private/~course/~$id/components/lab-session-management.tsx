@@ -282,7 +282,10 @@ export function LabSessionManagement({
   );
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [expandedLabId, setExpandedLabId] = useState<string>();
   const isLecturer = role === 'lecturer';
+
+  useEffect(() => { setExpandedLabId(undefined); }, [classroomId]);
 
   useEffect(() => {
     if (!classrooms.some((item) => item.id === classroomId)) {
@@ -491,6 +494,20 @@ export function LabSessionManagement({
               {lab.description && (
                 <p className="mt-3 text-sm text-gray-600">{lab.description}</p>
               )}
+              {isLecturer && (
+                <button
+                  type="button"
+                  aria-label={`Chi tiết ${lab.name}`}
+                  aria-expanded={expandedLabId === lab.id}
+                  aria-controls={`lab-details-${lab.id}`}
+                  onClick={() => setExpandedLabId((current) => current === lab.id ? undefined : lab.id)}
+                  className="mt-3 rounded border border-blue-200 px-3 py-1.5 text-sm font-semibold text-blue-700"
+                >
+                  {expandedLabId === lab.id ? 'Thu gọn LAB' : 'Xem chi tiết LAB'}
+                </button>
+              )}
+              {(!isLecturer || expandedLabId === lab.id) && (
+              <div id={`lab-details-${lab.id}`}>
               <ol className="mt-4 space-y-2">
                 {lab.assignments.map((assignment) => (
                   <li
@@ -550,6 +567,8 @@ export function LabSessionManagement({
               )}
               {isLecturer && (
                 <LecturerLabSubmissions classroomId={classroomId} labId={lab.id} />
+              )}
+              </div>
               )}
             </article>
           ))}
