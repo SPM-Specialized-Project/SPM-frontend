@@ -1,0 +1,274 @@
+{
+  "checkedAt": "2026-12-10T14:44:31.266Z",
+  "baseUrl": "https://plug-korea-combining-against.trycloudflare.com",
+  "endpoints": [
+    {
+      "route": "/api/health",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "service": "spm-backend",
+        "storage": "postgresql"
+      }
+    },
+    {
+      "route": "/git/api/v1/version",
+      "status": 200,
+      "body": {
+        "version": "1.27.3"
+      }
+    },
+    {
+      "route": "/observation/grafana/api/health",
+      "status": 200,
+      "body": {
+        "database": "ok",
+        "version": "13.3.0",
+        "commit": "6f8ce3c693b493043ebcd4787566d2b6b118b0f0"
+      }
+    },
+    {
+      "actor": "student",
+      "route": "/api/classrooms/13/memberships",
+      "status": 200,
+      "count": 6,
+      "code": null
+    },
+    {
+      "actor": "lecturer",
+      "route": "/api/classrooms/13/memberships",
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    {
+      "actor": "tutor",
+      "route": "/api/classrooms/13/memberships",
+      "status": 200,
+      "count": 6,
+      "code": null
+    }
+  ],
+  "users": [
+    {
+      "name": "student",
+      "loginHttpStatus": 200,
+      "role": "student"
+    },
+    {
+      "name": "lecturer",
+      "loginHttpStatus": 200,
+      "role": "lecturer"
+    },
+    {
+      "name": "tutor",
+      "loginHttpStatus": 200,
+      "role": "lecturer"
+    },
+    {
+      "name": "admin",
+      "loginHttpStatus": 200,
+      "role": "admin"
+    },
+    {
+      "name": "coordinator",
+      "loginHttpStatus": 200,
+      "role": "coordinator"
+    },
+    {
+      "name": "student2",
+      "loginHttpStatus": 200,
+      "role": "student"
+    }
+  ],
+  "limitations": [
+    "Second student has no ACTIVE membership/provisioned catalog entry; grouping requires separate preparation.",
+    "Native spoken STT and iOS remain unverified.",
+    "Login sessions expire after 8 hours; log in again tomorrow before the rehearsal."
+  ],
+  "labs": [
+    {
+      "id": "manual-20261211-live",
+      "status": "LIVE",
+      "startAt": "2026-12-09T17:00:00.000Z",
+      "endAt": "2026-12-11T11:00:00.000Z",
+      "assignments": [
+        {
+          "id": "lab-assignment-manual-20261211-live-1",
+          "title": "[MANUAL-20261211] 01 Echo",
+          "workspaceId": "workspace-manual-20261211-live-lab-assignment-manual-20261211-live-1-membership-13-student-account-1",
+          "practiceAccess": "OPEN"
+        },
+        {
+          "id": "lab-assignment-manual-20261211-live-2",
+          "title": "[MANUAL-20261211] 02 Sum",
+          "workspaceId": "workspace-manual-20261211-live-lab-assignment-manual-20261211-live-2-membership-13-student-account-1",
+          "practiceAccess": "OPEN"
+        }
+      ]
+    },
+    {
+      "id": "manual-20261211-scheduled",
+      "status": "SCHEDULED",
+      "startAt": "2026-12-11T02:30:00.000Z",
+      "endAt": "2026-12-11T05:30:00.000Z",
+      "assignments": [
+        {
+          "id": "lab-assignment-manual-20261211-scheduled-1",
+          "title": "[MANUAL-20261211] 01 Echo",
+          "workspaceId": "workspace-manual-20261211-scheduled-lab-assignment-manual-20261211-scheduled-1-membership-13-student-account-1",
+          "practiceAccess": "CLOSED"
+        },
+        {
+          "id": "lab-assignment-manual-20261211-scheduled-2",
+          "title": "[MANUAL-20261211] 02 Sum",
+          "workspaceId": "workspace-manual-20261211-scheduled-lab-assignment-manual-20261211-scheduled-2-membership-13-student-account-1",
+          "practiceAccess": "CLOSED"
+        }
+      ]
+    },
+    {
+      "id": "manual-20261211-expired",
+      "status": "LIVE",
+      "startAt": "2026-12-09T02:00:00.000Z",
+      "endAt": "2026-12-09T05:00:00.000Z",
+      "assignments": [
+        {
+          "id": "lab-assignment-manual-20261211-expired-1",
+          "title": "[MANUAL-20261211] 01 Echo",
+          "workspaceId": "workspace-manual-20261211-expired-lab-assignment-manual-20261211-expired-1-membership-13-student-account-1",
+          "practiceAccess": "CLOSED"
+        },
+        {
+          "id": "lab-assignment-manual-20261211-expired-2",
+          "title": "[MANUAL-20261211] 02 Sum",
+          "workspaceId": "workspace-manual-20261211-expired-lab-assignment-manual-20261211-expired-2-membership-13-student-account-1",
+          "practiceAccess": "CLOSED"
+        }
+      ]
+    }
+  ],
+  "studentSchedule": [
+    {
+      "id": "manual-20261211-session",
+      "end": "2026-12-11T04:30:00.000Z",
+      "desc": "Manual rehearsal in enrolled legacy course 1; separate from CodePulse course 13. No real attendee invitation.",
+      "link": "https://plug-korea-combining-against.trycloudflare.com/course/1",
+      "start": "2026-12-11T03:00:00.000Z",
+      "title": "[MANUAL-20261211] Web + Mobile 10:00",
+      "method": "online",
+      "createdAt": "2026-12-10T14:38:17.852Z",
+      "ownerRole": "coordinator",
+      "instructor": "Coordinator User",
+      "courseTitle": "Manual rehearsal",
+      "requestType": "new",
+      "courseId": "1",
+      "ownerEmail": "coordinator@gmail.com",
+      "status": "scheduled",
+      "permissions": {
+        "canView": true,
+        "canEdit": false,
+        "canDelete": false,
+        "canCreate": false
+      },
+      "meta": {
+        "source": "node-backend",
+        "updatedAt": "2026-12-10T14:38:17.852Z",
+        "viewerRole": "student",
+        "ownerRole": "coordinator",
+        "ownerEmail": "coordinator@gmail.com",
+        "ownershipLocked": false
+      }
+    }
+  ],
+  "assessments": [
+    {
+      "id": "assessment-ddb40830-4f41-4c47-bd38-4bebdb15f4cf",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "milestone": "RUN",
+      "resultCode": "NO_VERIFIABLE_TAXONOMY_MATCH",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "evaluatedAt": "2026-12-10T14:41:58.611Z"
+    },
+    {
+      "id": "assessment-b23e1a1a-2db0-49a1-b3f5-270c4401d3de",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "milestone": "SAVE",
+      "resultCode": "NO_VERIFIABLE_TAXONOMY_MATCH",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "evaluatedAt": "2026-12-10T14:41:29.358Z"
+    },
+    {
+      "id": "assessment-753d6a31-7b78-43fe-bc2e-213ceadb54b2",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "milestone": "SUBMIT",
+      "resultCode": "NO_VERIFIABLE_TAXONOMY_MATCH",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "evaluatedAt": "2026-12-10T14:39:53.483Z"
+    },
+    {
+      "id": "assessment-a434853a-7675-4252-aa90-f65e38defe27",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "milestone": "RUN",
+      "resultCode": "NO_VERIFIABLE_TAXONOMY_MATCH",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "evaluatedAt": "2026-12-10T14:39:22.111Z"
+    },
+    {
+      "id": "assessment-e4e01b80-340a-497d-987a-fab7390684ea",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "milestone": "SAVE",
+      "resultCode": "NO_VERIFIABLE_TAXONOMY_MATCH",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "evaluatedAt": "2026-12-10T14:38:51.423Z"
+    }
+  ],
+  "submission": {
+    "httpStatus": 200,
+    "id": "submission-439aa906-1742-4661-a0f5-c4668809e2fe",
+    "status": "COMPLETED",
+    "judgment": {
+      "id": "grading-job-submission-439aa906-1742-4661-a0f5-c4668809e2fe-attempt-1",
+      "submissionId": "submission-439aa906-1742-4661-a0f5-c4668809e2fe",
+      "attempt": 1,
+      "status": "COMPLETED",
+      "verdict": "ACCEPTED",
+      "earnedWeight": 2,
+      "maxWeight": 2,
+      "score": 100,
+      "passedCount": 2,
+      "failedCount": 0,
+      "totalCount": 2,
+      "assignmentVersionId": "manual-20261211-echo-v1",
+      "createdAt": "2026-12-10T14:38:24.185Z",
+      "startedAt": "2026-12-10T14:38:24.185Z",
+      "completedAt": "2026-12-10T14:38:24.979Z",
+      "publicTests": [
+        {
+          "testCaseId": "echo-public",
+          "verdict": "PASSED",
+          "passed": true,
+          "weight": 1,
+          "earnedWeight": 1,
+          "input": "SPM 10AM",
+          "expectedOutput": "SPM 10AM",
+          "actualOutput": "SPM 10AM\n",
+          "stderr": "",
+          "runtimeMs": 26,
+          "memoryUsageKb": 13392,
+          "outputTruncated": false
+        }
+      ],
+      "hiddenTests": {
+        "maxWeight": 1,
+        "totalCount": 1,
+        "passedCount": 1,
+        "earnedWeight": 1
+      }
+    }
+  }
+}

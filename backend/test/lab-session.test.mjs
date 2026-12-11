@@ -52,6 +52,44 @@ async function login(baseUrl, email, password) {
   return response.data.accessToken;
 }
 
+test('late enrollment creates missing pinned LAB workspaces once and preserves saved work', async (t) => {
+  const { baseUrl, dataDirectory } = await startBackend(t);
+  const lecturer = await login(baseUrl, 'lecturer@gmail.com', 'lecturer123');
+  const student = await login(baseUrl, 'student@gmail.com', 'student123');
+  const student2 = await login(baseUrl, 'student2@gmail.com', 'student2123');
+  const labsRoute = '/api/codepulse/classrooms/class-1/labs';
+  const now = Date.now();
+  const created = await request(baseUrl, labsRoute, lecturer, 'POST', {
+    name: 'Late enrollment', startAt: new Date(now - 60000).toISOString(),
+    endAt: new Date(now + 3600000).toISOString(),
+    assignments: [{ assignmentVersionId: 'problem-1-v1', mandatory: true,
+      openAt: new Date(now - 60000).toISOString(), closeAt: new Date(now + 3600000).toISOString() }],
+  });
+  assert.equal(created.status, 201);
+  assert.equal((await request(baseUrl, labsRoute, student2)).status, 403);
+  const enrolled = await request(baseUrl, '/api/classrooms/13/memberships', lecturer, 'POST', {
+    studentEmail: 'student2@gmail.com',
+  });
+  assert.equal(enrolled.status, 201);
+  const listed = await request(baseUrl, labsRoute, student2);
+  const workspaceId = listed.data.items.find((lab) => lab.id === created.data.item.id).assignments[0].workspaceId;
+  const route = `/api/codepulse/workspaces/${encodeURIComponent(workspaceId)}`;
+  const workspace = await request(baseUrl, route, student2);
+  assert.equal(workspace.status, 200);
+  assert.equal(workspace.data.item.assignmentVersionId, 'problem-1-v1');
+  const saved = await request(baseUrl, route, student2, 'PATCH', { sourceCode: 'late student answer', baseRevision: 0 });
+  assert.equal(saved.status, 200);
+  await Promise.all([request(baseUrl, labsRoute, student2), request(baseUrl, labsRoute, student2)]);
+  const reloaded = await request(baseUrl, route, student2);
+  assert.equal(reloaded.data.item.sourceCode, 'late student answer');
+  assert.equal(reloaded.data.item.revision, 1);
+  assert.equal((await request(baseUrl, route, student)).status, 403);
+  const records = JSON.parse(await readFile(path.join(dataDirectory, 'codepulse-workspaces.json'), 'utf8'));
+  assert.equal(records.filter((item) => item.id === workspaceId).length, 1);
+  await request(baseUrl, `/api/classrooms/13/memberships/${enrolled.data.item.id}`, lecturer, 'PATCH', { status: 'REVOKED' });
+  assert.equal((await request(baseUrl, labsRoute, student2)).status, 403);
+});
+
 test('SCRUM-65: create a LAB with ordered pinned problems and isolated workspaces', async (t) => {
   const { baseUrl, dataDirectory } = await startBackend(t);
   const lecturer = await login(baseUrl, 'lecturer@gmail.com', 'lecturer123');

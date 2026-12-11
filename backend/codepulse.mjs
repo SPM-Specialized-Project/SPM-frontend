@@ -1,25 +1,25 @@
-import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readRecords as repositoryRead, mutateRecords } from './repositories/index.mjs';
+import { readStudentLedger, readAllStudentLedgers, saveStudentLedger, purgeStudentLedgers } from './repositories/student-ledgers.mjs';
 import { runSandbox } from './sandbox.mjs';
 import { createExecutionQueue } from './executions.mjs';
-import { evaluateExecutionAlert } from './alerts.mjs';
-import { recordTraceEvent } from './admin-operations.mjs';
+import { evaluateExecutionAlert, getAlerts } from './alerts.mjs';
+import { recordAuditLog, recordTraceEvent } from './admin-operations.mjs';
+import { inspectStudentWork } from './case-inspection.mjs';
 import {
   createGradingQueue,
   lecturerJudgmentView,
   studentJudgmentView,
 } from './grading.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
-  DATA_DIRECTORY,
   MEMBERSHIPS_FILE,
   TERMS_FILE,
   CLASSROOMS_FILE,
   ASSIGNMENTS_FILE,
   LABS_FILE,
   ASSIGNMENT_VERSIONS_FILE,
-  STUDENT_SUBMISSIONS_DIRECTORY,
   CODEPULSE_SUBMISSIONS_FILE,
   CODEPULSE_ACTIVITIES_FILE,
   PRACTICE_WINDOW_AUDIT_FILE,
@@ -33,6 +33,7 @@ SNAPSHOTS_FILE,
   CORS_ORIGIN,
 } from './config.mjs';
 import { createIssueDetectionService } from './issue-detection.mjs';
+import { createLiveDrafts } from './live-drafts.mjs';
 import {
   assignmentRepositoryName,
   commitRepositoryFile,
@@ -52,7 +53,6 @@ import {
 } from './data/seeds.mjs';
 import { mutateSubmissions, readSubmissions } from './data/storage.mjs';
 
-const directory = DATA_DIRECTORY;
 const termFile = TERMS_FILE;
 const classroomFile = CLASSROOMS_FILE;
 const membershipFile = MEMBERSHIPS_FILE;
@@ -62,7 +62,6 @@ const initialSnapshots = [];
 const assignmentFile = ASSIGNMENTS_FILE;
 const labFile = LABS_FILE;
 const assignmentVersionFile = ASSIGNMENT_VERSIONS_FILE;
-const studentSubmissionsDirectory = STUDENT_SUBMISSIONS_DIRECTORY;
 const submissionFile = CODEPULSE_SUBMISSIONS_FILE;
 const activityFile = CODEPULSE_ACTIVITIES_FILE;
 const practiceWindowAuditFile = PRACTICE_WINDOW_AUDIT_FILE;
@@ -76,6 +75,7 @@ const MAX_MEMORY_LIMIT_MB = 1_024;
 const MAX_SOURCE_CODE_LENGTH = 200_000;
 const MAX_REQUEST_KEY_LENGTH = 128;
 const REQUEST_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const liveDrafts = createLiveDrafts();
 
 const initialTerms = [
   { id: 'term-2026-1', courseId: '13', name: '2026 Semester 1', startDate: '2026-01-01', endDate: '2027-01-01', resetDate: '2027-01-02', status: 'ACTIVE' },
@@ -180,55 +180,14 @@ const initialWorkspaces = [
   { id: 'workspace-2', classroomId: 'class-1', assignmentId: 'problem-1', termId: 'term-2026-1', ownerEmail: 'student2@gmail.com', sourceCode: 'print("Private")', revision: 0 },
 ];
 
-let mutationQueue = Promise.resolve();
-
 async function readRecords(file, initial) {
-  await mkdir(directory, { recursive: true });
-  try {
-    const records = JSON.parse(await readFile(file, 'utf8'));
-    if (!Array.isArray(records)) throw new Error(`Invalid data file: ${file}`);
-    return file === membershipFile ? normalizeCourse13Memberships(records) : records;
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    await writeFile(file, `${JSON.stringify(initial, null, 2)}\n`, 'utf8');
-    const records = structuredClone(initial);
-    return file === membershipFile ? normalizeCourse13Memberships(records) : records;
-  }
+  const records = await repositoryRead(file, initial);
+  return file === membershipFile ? normalizeCourse13Memberships(records) : records;
 }
-
-function mutate(file, initial, callback, { durable = false } = {}) {
-  const result = mutationQueue.then(async () => {
-    const records = await readRecords(file, initial);
-    const value = callback(records);
-    const serialized = `${JSON.stringify(records, null, 2)}\n`;
-    if (durable) {
-      const temporaryFile = `${file}.${randomUUID()}.tmp`;
-      try {
-        const handle = await open(temporaryFile, 'wx');
-        try {
-          await handle.writeFile(serialized, 'utf8');
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        await rename(temporaryFile, file);
-      } finally {
-        await rm(temporaryFile, { force: true });
-      }
-    } else {
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, serialized, 'utf8');
-        await rename(temporary, file);
-      } finally {
-        await rm(temporary, { force: true });
-      }
-    }
-    return value;
-  });
-  mutationQueue = result.catch(() => {});
-  return result;
-}
+const mutate = (file, initial, callback) => mutateRecords(file, initial, (records) => {
+  if (file === membershipFile) records.splice(0, records.length, ...normalizeCourse13Memberships(records));
+  return callback(records);
+});
 
 const executions = createExecutionQueue({
   read: () => readRecords(EXECUTIONS_FILE, []),
@@ -362,46 +321,10 @@ async function recordWorkspaceSnapshot({
 
 const studentAccountKey = (email) => createHash('sha256').update(normalizeEmail(email)).digest('hex');
 
-let studentSubmissionQueue = Promise.resolve();
 let submissionPersistenceQueue = Promise.resolve();
-async function readStudentSubmissions(email) {
-  const file = path.join(studentSubmissionsDirectory, `${studentAccountKey(email)}.json`);
-  try {
-    const submissions = JSON.parse(await readFile(file, 'utf8'));
-    if (!Array.isArray(submissions)) throw new Error(`Invalid submission ledger: ${file}`);
-    return submissions;
-  } catch (error) {
-    if (error?.code === 'ENOENT') return [];
-    throw error;
-  }
-}
-
-async function readAllStudentSubmissions() {
-  await mkdir(studentSubmissionsDirectory, { recursive: true });
-  const files = await readdir(studentSubmissionsDirectory);
-  const ledgers = await Promise.all(files
-    .filter((file) => file.endsWith('.json'))
-    .map(async (file) => {
-      const submissions = JSON.parse(await readFile(path.join(studentSubmissionsDirectory, file), 'utf8'));
-      if (!Array.isArray(submissions)) throw new Error(`Invalid submission ledger: ${file}`);
-      return submissions;
-    }));
-  return ledgers.flat();
-}
-
-function saveStudentSubmission(email, submission) {
-  const result = studentSubmissionQueue.then(async () => {
-    const accountKey = studentAccountKey(email);
-    const file = path.join(studentSubmissionsDirectory, `${accountKey}.json`);
-    await mkdir(studentSubmissionsDirectory, { recursive: true });
-    const submissions = await readStudentSubmissions(email);
-    submissions.push(submission);
-    await writeFile(file, `${JSON.stringify(submissions, null, 2)}\n`, 'utf8');
-    return { accountKey, submissions };
-  });
-  studentSubmissionQueue = result.catch(() => {});
-  return result;
-}
+const readStudentSubmissions = readStudentLedger;
+const readAllStudentSubmissions = readAllStudentLedgers;
+const saveStudentSubmission = saveStudentLedger;
 
 async function preparePublishedVersion(assignment, previousVersions) {
   const publishedVersions = previousVersions
@@ -601,6 +524,9 @@ const grading = createGradingQueue({
   mutateJudgments: (callback) => mutate(judgmentFile, initialJudgments, callback, { durable: true }),
   readSubmissions,
   mutateSubmissions,
+  onCompleted: async (submission, judgment) => {
+    if (judgment.verdict === 'ACCEPTED') await issueDetection.recordAcceptedSubmission(submission);
+  },
   loadAssignmentVersion: async (submission) => {
     if (submission.gradingSnapshot?.id === submission.assignmentVersionId
       && submission.gradingSnapshot.assignmentId === submission.assignmentId) {
@@ -816,6 +742,35 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     }
   };
   const isAssignedLecturer = (item) => user.role === 'lecturer' && isDsaManager(item);
+  const isLiveLecturer = (item) => user.role === 'lecturer' && (
+    normalizeEmail(item.lecturerEmail) === normalizeEmail(user.email)
+    || item.managerEmails?.some((email) => normalizeEmail(email) === normalizeEmail(user.email))
+  );
+  const liveLabOpen = (lab, classroomItem) => lab?.status === 'LIVE'
+    && classroomItem.status === 'ACTIVE'
+    && isAcademicTermActive(terms.find((item) => item.id === classroomItem.termId))
+    && Date.now() >= parseDate(lab.startAt)
+    && Date.now() < parseDate(lab.endAt);
+  const liveWorkspaceContext = async (workspaceId) => {
+    const [workspaces, currentClassrooms, currentLabs, currentMemberships, currentTerms] = await Promise.all([
+      readRecords(workspaceFile, initialWorkspaces),
+      readRecords(classroomFile, initialClassrooms),
+      readRecords(labFile, initialLabs),
+      readRecords(membershipFile, INITIAL_MEMBERSHIPS),
+      readRecords(termFile, initialTerms),
+    ]);
+    const workspace = workspaces.find((item) => item.id === workspaceId) ?? notFound();
+    const classroomItem = currentClassrooms.find((item) => item.id === workspace.classroomId) ?? notFound();
+    const lab = currentLabs.find((item) => item.id === workspace.labId && item.classroomId === classroomItem.id);
+    const member = currentMemberships.some((item) => belongsToClassroom(item, classroomItem.id)
+      && normalizeEmail(item.studentEmail ?? item.userEmail) === normalizeEmail(workspace.ownerEmail)
+      && isActiveMembership(item));
+    const termItem = currentTerms.find((item) => item.id === classroomItem.termId);
+    const open = member && lab?.status === 'LIVE' && classroomItem.status === 'ACTIVE'
+      && isAcademicTermActive(termItem)
+      && Date.now() >= parseDate(lab.startAt) && Date.now() < parseDate(lab.endAt);
+    return { workspace, classroomItem, lab, member, open };
+  };
   const normalizeLabAssignment = (assignment) => {
     const { openAt, closeAt } = practiceWindowValues(assignment);
     return {
@@ -933,6 +888,21 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
           : 'OUTSIDE_LAB',
     };
   };
+  const newLabWorkspace = (lab, assignment, member, now) => ({
+    id: `workspace-${lab.id}-${assignment.id}-${member.id}`,
+    classroomId: lab.classroomId,
+    termId: lab.termId,
+    labId: lab.id,
+    labAssignmentId: assignment.id,
+    assignmentId: assignment.assignmentId,
+    assignmentVersionId: assignment.assignmentVersionId,
+    ownerEmail: member.studentEmail ?? member.userEmail,
+    sourceCode: assignment.starterCode ?? '',
+    revision: 0,
+    executionResult: null,
+    hintProgress: [],
+    updatedAt: now,
+  });
   const labView = (lab) => ({
     ...lab,
     stateVersion: Number.isInteger(lab.stateVersion) ? lab.stateVersion : 0,
@@ -1406,21 +1376,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       affected.issueEvidence = issueDetectionCounts.evidence;
       affected.issueCaseTests = issueDetectionCounts.caseTests;
 
-      affected.studentSubmissionFiles = 0;
-      try {
-        const studentFiles = await readdir(studentSubmissionsDirectory, { withFileTypes: true });
-        for (const entry of studentFiles.filter((item) => item.isFile() && item.name.endsWith('.json'))) {
-          const file = path.join(studentSubmissionsDirectory, entry.name);
-          const records = JSON.parse(await readFile(file, 'utf8'));
-          if (!Array.isArray(records)) continue;
-          const retained = records.filter((item) => item.termId !== current.id && !classroomIds.has(item.classroomId));
-          affected.studentSubmissionFiles += records.length - retained.length;
-          if (retained.length === 0 && records.length > 0) await rm(file, { force: true });
-          else if (retained.length !== records.length) await writeFile(file, `${JSON.stringify(retained, null, 2)}\n`, 'utf8');
-        }
-      } catch (error) {
-        if (error?.code !== 'ENOENT') throw error;
-      }
+      affected.studentSubmissionFiles = await purgeStudentLedgers(current.id, classroomIds);
 
       reconciliation.workspaces = (await readRecords(workspaceFile, initialWorkspaces)).every((item) =>
         item.termId !== current.id && !classroomIds.has(item.classroomId));
@@ -1518,21 +1474,100 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   if (parts[2] === 'assessments' && !parts[3] && request.method === 'GET') {
-    if (user.role !== 'lecturer') deny();
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
     sendJson(response, 200, { items: await issueDetection.listAssessments(item.id) });
     return;
   }
 
-  if (parts[2] === 'issue-events' && !parts[3] && request.method === 'GET') {
+  if (parts[2] === 'issue-notifications' && !parts[3] && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
+    const accessibleClassrooms = classrooms.filter((item) => user.role === 'admin' || isDsaManager(item));
+    const items = await issueDetection.listNotifications(
+      accessibleClassrooms.map((item) => item.id),
+      user.role === 'lecturer' ? normalizeEmail(user.email) : null,
+    );
+    const submissions = await readRecords(submissionFile, initialCodePulseSubmissions);
+    const judgments = await readRecords(judgmentFile, initialJudgments);
+    sendJson(response, 200, { items: items.map(({ latestResults, latestAssignmentVersionId, latestSubmissionId, ...item }) => {
+      const membership = memberships.find((member) => belongsToClassroom(member, item.classroomId)
+        && normalizeEmail(member.studentEmail ?? member.userEmail) === normalizeEmail(item.studentEmail));
+      const version = assignmentVersions.find((candidate) => candidate.id === latestAssignmentVersionId);
+      const assignment = assignments.find((candidate) => candidate.id === item.assignmentId
+        && candidate.classroomId === item.classroomId);
+      const hiddenTests = (version?.testCases ?? []).filter((test) => test.hidden);
+      const results = new Map(latestResults.map((result) => [result.testCaseId, result]));
+      const submission = submissions.find((entry) => entry.id === latestSubmissionId
+        && entry.workspaceId === item.workspaceId && entry.assignmentVersionId === latestAssignmentVersionId);
+      const judgment = judgments.find((entry) => entry.id === submission?.latestJudgmentId
+        && entry.submissionId === latestSubmissionId && entry.status === 'COMPLETED');
+      const summary = judgment?.hiddenSummary;
+      const hiddenTestSummary = summary && Number.isInteger(summary.totalCount) && summary.totalCount > 0
+        && Number.isInteger(summary.passedCount) && summary.passedCount >= 0 && summary.passedCount <= summary.totalCount
+        ? { passed: summary.passedCount, total: summary.totalCount }
+        : hiddenTests.length && hiddenTests.every((test) => results.has(test.id))
+        ? { passed: hiddenTests.filter((test) => results.get(test.id).passed === true).length, total: hiddenTests.length }
+        : null;
+      return {
+        ...item,
+        studentName: membership?.studentName ?? item.studentEmail,
+        studentId: membership?.studentId ?? null,
+        problemName: version?.title ?? assignment?.title ?? item.assignmentId,
+        hiddenTestSummary,
+      };
+    }) });
+    return;
+  }
+
+  if (parts[2] === 'issue-notifications' && parts[3] && parts[4] === 'read' && !parts[5] && request.method === 'POST') {
     if (user.role !== 'lecturer') deny();
+    const classroomIds = classrooms.filter(isDsaManager).map((item) => item.id);
+    const body = await readRequestBody(request);
+    if (body.visibleMemberIds !== undefined && (!Array.isArray(body.visibleMemberIds)
+      || body.visibleMemberIds.some((id) => typeof id !== 'string'))) {
+      throw apiError(400, 'INVALID_INPUT', 'visibleMemberIds must be an array of membership IDs.');
+    }
+    const result = await issueDetection.markNotificationRead(parts[3], classroomIds, normalizeEmail(user.email), body.visibleMemberIds);
+    if (!result) notFound();
+    sendJson(response, 200, { read: true });
+    return;
+  }
+
+  if (parts[2] === 'issue-notification-events' && !parts[3] && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
+    const classroomIds = new Set(classrooms.filter((item) => user.role === 'admin' || isDsaManager(item)).map((item) => item.id));
+    response.writeHead(200, {
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Origin': CORS_ORIGIN,
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'X-Accel-Buffering': 'no',
+    });
+    response.flushHeaders?.();
+    response.write('event: ready\ndata: {}\n\n');
+    const unsubscribe = issueDetection.subscribe((event) => {
+      if (!classroomIds.has(event.classroomId) || !['issue-cases', 'issue-notifications'].includes(event.type)
+        || response.destroyed || response.writableEnded) return;
+      response.write('event: update\ndata: {}\n\n');
+    });
+    const heartbeat = setInterval(() => {
+      if (!response.destroyed && !response.writableEnded) response.write(': keep-alive\n\n');
+    }, 15_000);
+    heartbeat.unref?.();
+    response.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+    return;
+  }
+
+  if (parts[2] === 'issue-events' && !parts[3] && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
 
     response.writeHead(200, {
       'Access-Control-Allow-Credentials': 'true',
@@ -1560,26 +1595,127 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   if (parts[2] === 'issue-cases' && !parts[3] && request.method === 'GET') {
-    if (user.role !== 'lecturer') deny();
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
     const classroomId = requestUrl.searchParams.get('classroomId');
     if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
     const item = classroom(classroomId);
-    if (!isDsaManager(item)) deny();
+    if (user.role === 'lecturer' && !isDsaManager(item)) deny();
     sendJson(response, 200, { items: await issueDetection.listIssueCases(item.id) });
     return;
   }
 
-  if (parts[2] === 'issue-cases' && parts[3] && request.method === 'PATCH') {
+  if (parts[2] === 'issue-groups' && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
+    if (!parts[3]) {
+      const classroomId = requestUrl.searchParams.get('classroomId');
+      if (!classroomId) throw apiError(400, 'CLASSROOM_REQUIRED', 'classroomId is required.');
+      const currentClassroom = classroom(classroomId);
+      if (user.role === 'lecturer' && !isDsaManager(currentClassroom)) deny();
+      sendJson(response, 200, { items: await issueDetection.listIssueGroups(classroomId) });
+      return;
+    }
+    if (parts[4]) notFound();
+    const item = await issueDetection.getIssueGroup(parts[3], normalizeEmail(user.email));
+    if (!item) notFound();
+    if (user.role === 'lecturer' && !isDsaManager(classroom(item.classroomId))) deny();
+    const members = item.members.map((entry) => {
+      const membership = memberships.find((member) => belongsToClassroom(member, entry.classroomId)
+        && normalizeEmail(member.studentEmail ?? member.userEmail) === normalizeEmail(entry.studentEmail));
+      return { ...entry, isNew: user.role === 'lecturer' && entry.isNew, studentName: membership?.studentName ?? entry.studentEmail, studentId: membership?.studentId ?? null };
+    });
+    sendJson(response, 200, { item: { ...item, members }, canManage: user.role === 'lecturer' });
+    return;
+  }
+
+  if (parts[2] === 'issue-groups' && parts[3] && parts[4] === 'members' && parts[5]
+    && !parts[6] && request.method === 'DELETE') {
+    if (user.role !== 'lecturer') deny();
+    const group = await issueDetection.getIssueGroup(parts[3]);
+    if (!group) notFound();
+    if (!isDsaManager(classroom(group.classroomId))) deny();
+    if (!await issueDetection.detachGroupMember(group.id, parts[5])) notFound();
+    sendJson(response, 200, { detached: true });
+    return;
+  }
+
+  const isCaseDetail = parts[2] === 'issue-cases' && parts[3] && !parts[4];
+  const isTimeline = parts[2] === 'workspaces' && parts[3] && parts[4] === 'timeline' && !parts[5];
+  if ((isCaseDetail || isTimeline) && request.method === 'GET') {
+    if (!['lecturer', 'admin'].includes(user.role)) deny();
+    const issue = isCaseDetail ? await issueDetection.getIssueCase(parts[3], { includeEvidence: true }) ?? notFound() : null;
+    const workspaceId = issue?.workspaceId ?? parts[3];
+    const [workspaces, snapshots] = await Promise.all([
+      readRecords(workspaceFile, initialWorkspaces),
+      readRecords(snapshotFile, initialSnapshots),
+    ]);
+    const workspace = workspaces.find((candidate) => candidate.id === workspaceId);
+    const historical = !issue && !workspace ? snapshots.find((candidate) => candidate.workspaceId === workspaceId) : null;
+    if (!issue && !workspace && !historical) notFound();
+    const classroomItem = classroom(issue?.classroomId ?? workspace?.classroomId ?? historical.classroomId);
+    if (user.role !== 'admin' && !isDsaManager(classroomItem)) deny();
+    rejectResetBlockedTerm(classroomItem.termId);
+    const current = workspace?.termId === classroomItem.termId ? workspace : null;
+    if (!issue && workspace && !current) notFound();
+    const assignmentId = issue?.assignmentId ?? historical?.assignmentId
+      ?? (current ? current.assignmentId ?? workspaceContext(current).labAssignment?.assignmentId : null);
+    const assignmentVersionId = issue?.assignmentVersionId ?? historical?.assignmentVersionId
+      ?? (current ? resolveWorkspaceAssessmentVersion(current, workspaceContext(current))?.id : null);
+    const scope = {
+      workspaceId, assignmentId, assignmentVersionId, classroomId: classroomItem.id,
+      studentEmail: issue?.studentEmail ?? current?.ownerEmail ?? historical.studentEmail,
+      evidence: issue?.evidence,
+    };
+    const selectedId = requestUrl.searchParams.get('eventId') ?? issue?.evidence[0]?.snapshotId;
+    const [assessments, runs, ledger, legacySubmissions, olderSubmissions, judgments] = await Promise.all([
+      issueDetection.listAssessments(classroomItem.id),
+      executions.list(),
+      readSubmissions(),
+      readRecords(submissionFile, initialCodePulseSubmissions),
+      readStudentSubmissions(scope.studentEmail),
+      readRecords(judgmentFile, initialJudgments),
+    ]);
+    const data = inspectStudentWork({
+      scope, workspace: current, snapshots, assessments,
+      executions: runs.filter((item) => !item.termId || item.termId === classroomItem.termId),
+      submissions: [...new Map([...olderSubmissions, ...legacySubmissions, ...ledger]
+        .filter((item) => !item.termId || item.termId === classroomItem.termId)
+        .map((item) => [item.id, item])).values()],
+      judgments, selectedEventId: selectedId,
+    });
+    if (requestUrl.searchParams.has('eventId') && !data.selectedEvent) notFound();
+    const version = assignmentVersions.find((item) => item.id === assignmentVersionId
+      && item.classroomId === classroomItem.id && item.assignmentId === assignmentId);
+    const assignment = assignments.find((item) => item.id === assignmentId && item.classroomId === classroomItem.id);
+    if (user.role === 'admin') {
+      await recordAuditLog({ actor: user.email, action: 'CODEPULSE_INSPECTION_READ',
+      target: issue?.id ?? workspaceId, details: { classroomId: classroomItem.id } });
+    }
+    const membership = issue && memberships.find((member) => belongsToClassroom(member, issue.classroomId)
+      && normalizeEmail(member.studentEmail ?? member.userEmail) === normalizeEmail(issue.studentEmail));
+    sendJson(response, 200, { item: {
+      ...(issue ? { ...issue, studentName: membership?.studentName ?? issue.studentEmail, studentId: membership?.studentId ?? null } : {}),
+      ...data, issue,
+      studentEmail: scope.studentEmail,
+      problem: { id: assignmentId ?? null, title: version?.title ?? assignment?.title ?? null,
+        versionId: assignmentVersionId ?? null, version: version?.version ?? null },
+    }, ...(issue ? { canManage: user.role === 'lecturer' } : {}) });
+    return;
+  }
+
+  if (isCaseDetail && request.method === 'PATCH') {
     if (user.role !== 'lecturer') deny();
     const current = await issueDetection.getIssueCase(parts[3]);
     if (!current) notFound();
-    if (!isDsaManager(classroom(current.classroomId))) deny();
+    const classroomItem = classroom(current.classroomId);
+    if (!isDsaManager(classroomItem)) deny();
+    rejectResetBlockedTerm(classroomItem.termId);
     const body = await readRequestBody(request);
     const status = String(body.status ?? '').toUpperCase();
     if (!['RESOLVED', 'DISMISSED'].includes(status)) {
       throw apiError(400, 'INVALID_INPUT', 'Issue case status must be RESOLVED or DISMISSED.');
     }
-    const item = await issueDetection.updateIssueCaseStatus(current.id, status);
+    const item = await executions.runTermTask(classroomItem.termId, () =>
+      issueDetection.updateIssueCaseStatus(current.id, status, { reason: body.reason, actor: user.email }));
     if (!item) notFound();
     sendJson(response, 200, { item });
     return;
@@ -1886,7 +2022,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
           closeAt: mutation.assignment.closeAt,
           status: mutation.assignment.practiceWindowStatus,
         },
-      });
+    });
       return true;
     });
     sendJson(response, 200, { item: labView(mutation.lab).assignments.find((item) => item.id === currentAssignment.id) });
@@ -1904,9 +2040,53 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     return;
   }
 
+  if (parts[2] === 'classrooms' && parts[3] && parts[4] === 'labs'
+    && parts[5] && parts[6] === 'live-workspaces' && request.method === 'GET') {
+    const classroomItem = classroom(parts[3]);
+    if (!isLiveLecturer(classroomItem)) deny();
+    const lab = labs.find((item) => item.id === parts[5] && item.classroomId === classroomItem.id) ?? notFound();
+    const workspaces = await readRecords(workspaceFile, initialWorkspaces);
+    const items = workspaces.filter((workspace) => workspace.classroomId === classroomItem.id
+      && workspace.labId === lab.id
+      && memberships.some((member) => belongsToClassroom(member, classroomItem.id)
+        && normalizeEmail(member.studentEmail ?? member.userEmail) === normalizeEmail(workspace.ownerEmail)
+        && isActiveMembership(member)))
+      .map((workspace) => ({
+        workspaceId: workspace.id,
+        studentEmail: workspace.ownerEmail,
+        studentName: USERS.find((candidate) => normalizeEmail(candidate.email) === normalizeEmail(workspace.ownerEmail))?.name
+          ?? workspace.ownerEmail,
+        problemTitle: lab.assignments.find((assignment) => assignment.id === workspace.labAssignmentId)?.title ?? 'Problem',
+        connected: Boolean(liveLabOpen(lab, classroomItem) && liveDrafts.current(workspace.id)),
+      }));
+    sendJson(response, 200, { items, live: liveLabOpen(lab, classroomItem) });
+    return;
+  }
+
   if (parts[2] === 'classrooms' && parts[3] && parts[4] === 'labs' && !parts[5] && request.method === 'GET') {
     const classroomItem = classroom(parts[3]);
     if (!canAccessClass(classroomItem)) deny();
+    // A student may be enrolled after a LAB was created. Materialize only
+    // their missing version-pinned workspaces, preserving all existing work.
+    if (user.role === 'student' && isCurrentStudentTerm(term(classroomItem.termId))) {
+      const member = memberships.find((candidate) => belongsToClassroom(candidate, classroomItem.id)
+        && isActiveMembership(candidate)
+        && normalizeEmail(candidate.studentEmail ?? candidate.userEmail) === normalizeEmail(user.email));
+      if (!member) deny();
+      const existingIds = new Set((await readRecords(workspaceFile, initialWorkspaces)).map((item) => item.id));
+      const now = new Date().toISOString();
+      const missing = labs.filter((lab) => lab.classroomId === classroomItem.id)
+        .flatMap((lab) => lab.assignments.map((assignment) => newLabWorkspace(lab, assignment, member, now)))
+        .filter((workspace) => !existingIds.has(workspace.id));
+      if (missing.length) {
+        await mutate(workspaceFile, initialWorkspaces, (records) => {
+          const currentIds = new Set(records.map((record) => record.id));
+          for (const workspace of missing) {
+            if (!currentIds.has(workspace.id)) records.push(workspace);
+          }
+        });
+      }
+    }
     const items = labs
       .filter((item) => item.classroomId === classroomItem.id)
       .filter((item) => user.role !== 'student'
@@ -2023,22 +2203,8 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       belongsToClassroom(member, classroomItem.id) && isActiveMembership(member));
     await mutate(workspaceFile, initialWorkspaces, (records) => {
       for (const member of activeStudents) {
-        const ownerEmail = member.studentEmail ?? member.userEmail;
         for (const assignment of item.assignments) {
-          records.push({
-            id: `workspace-${item.id}-${assignment.id}-${member.id}`,
-            classroomId: classroomItem.id,
-            termId: classroomItem.termId,
-            labId: item.id,
-            labAssignmentId: assignment.id,
-            assignmentId: assignment.assignmentId,
-            assignmentVersionId: assignment.assignmentVersionId,
-            ownerEmail,
-            sourceCode: assignment.starterCode,
-            executionResult: null,
-            hintProgress: [],
-            updatedAt: now,
-          });
+          records.push(newLabWorkspace(item, assignment, member, now));
         }
       }
       return true;
@@ -2080,6 +2246,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       });
       return latest;
     });
+    if (updated.status !== 'LIVE') liveDrafts.endLab(updated.id);
     sendJson(response, 200, { item: updated });
     return;
   }
@@ -2089,6 +2256,195 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     if (!isDsaManager(item)) deny();
     sendJson(response, 200, { classroom: item, activeMembers: memberships.filter((member) =>
       belongsToClassroom(member, item.id) && isActiveMembership(member)).length });
+    return;
+  }
+
+  if (parts[2] === 'classrooms' && parts[4] === 'realtime-dashboard' && request.method === 'GET') {
+    const item = classroom(parts[3]);
+    if (user.role === 'student') {
+      throw apiError(403, 'FORBIDDEN', 'Học sinh không có quyền truy cập realtime classroom dashboard.');
+    }
+    if (user.role === 'lecturer' && !isDsaManager(item)) {
+      throw apiError(403, 'FORBIDDEN', 'Bạn không được phân công giảng dạy classroom này.');
+    }
+    if (user.role !== 'admin' && user.role !== 'lecturer' && user.role !== 'coordinator') {
+      deny();
+    }
+
+    await recordAuditLog({
+      actor: user.email,
+      action: 'CLASSROOM_REALTIME_DASHBOARD_ACCESS',
+      target: `classroom:${item.id}`,
+      result: 'SUCCESS',
+      details: { classroomId: item.id, role: user.role },
+    });
+
+    const filterLabId = requestUrl.searchParams.get('labId');
+    const filterProblemId = requestUrl.searchParams.get('problemId') || requestUrl.searchParams.get('assignmentId');
+
+    const allWorkspaces = await readRecords(workspaceFile, initialWorkspaces);
+    const allSnapshots = await readRecords(snapshotFile, initialSnapshots);
+    const alerts = await getAlerts({ classroomId: item.id });
+    const assessments = await issueDetection.listAssessments(item.id);
+    const issueCases = await issueDetection.listIssueCases(item.id);
+
+    // CodePulse classroom IDs and legacy course IDs are different scopes:
+    // class-1 must not inherit students from the unrelated legacy course 1.
+    // Deduplicate the canonical roster before counting or rendering row keys.
+    const rosterByStudent = new Map();
+    const memberEmail = (member) => normalizeEmail(member.studentEmail ?? member.userEmail ?? member.email);
+    for (const member of memberships.filter((member) => belongsToClassroom(member, item.id))) {
+      const identity = memberEmail(member) || member.studentId || member.id;
+      if (identity && !rosterByStudent.has(identity)) rosterByStudent.set(identity, member);
+    }
+    const classroomMembers = [...rosterByStudent.values()].filter((member) =>
+      isActiveMembership(member) && member.role !== 'lecturer');
+
+    const studentList = classroomMembers.map((member) => {
+      const studentEmail = normalizeEmail(member.studentEmail ?? member.userEmail ?? member.email);
+      let studentWorkspaces = allWorkspaces.filter((ws) =>
+        ws.classroomId === item.id
+        && normalizeEmail(ws.ownerEmail) === studentEmail
+      );
+
+      if (filterLabId) {
+        studentWorkspaces = studentWorkspaces.filter((ws) => ws.labId === filterLabId);
+      }
+      if (filterProblemId) {
+        studentWorkspaces = studentWorkspaces.filter((ws) => ws.assignmentId === filterProblemId);
+      }
+
+      const liveDraftsByWorkspace = new Map(
+        studentWorkspaces.map((workspace) => [workspace.id, liveDrafts.current(workspace.id)]),
+      );
+      const workspaceActivityTime = (workspace) => Math.max(
+        Date.parse(workspace.updatedAt ?? '') || 0,
+        Date.parse(workspace.executionResult?.finishedAt ?? '') || 0,
+        Date.parse(workspace.executionResult?.startedAt ?? '') || 0,
+        liveDraftsByWorkspace.get(workspace.id)?.lastSeenAt ?? 0,
+      );
+      studentWorkspaces.sort((a, b) => workspaceActivityTime(b) - workspaceActivityTime(a));
+
+      const activeWorkspace = studentWorkspaces[0] ?? null;
+      const liveDraft = activeWorkspace ? liveDraftsByWorkspace.get(activeWorkspace.id) : null;
+
+      let activeProblem = null;
+      let practiceMode = 'OUTSIDE';
+      if (activeWorkspace) {
+        const assignment = assignments.find((a) => a.id === activeWorkspace.assignmentId);
+        const lab = labs.find((l) => l.id === activeWorkspace.labId);
+        activeProblem = {
+          assignmentId: activeWorkspace.assignmentId,
+          title: assignment?.title ?? 'DSA Problem',
+          labId: activeWorkspace.labId ?? null,
+          labTitle: lab?.name ?? null,
+        };
+        const isLabLive = lab && lab.status === 'LIVE';
+        practiceMode = isLabLive ? 'IN_LAB' : 'HOMEWORK';
+      }
+
+      let milestone = 'NOT_STARTED';
+      const hasSubmitted = allSnapshots.some((s) => s.workspaceId === activeWorkspace?.id && s.trigger === 'SUBMIT');
+      if (hasSubmitted) {
+        milestone = 'SUBMITTED';
+      } else if (activeWorkspace?.executionResult?.status === 'QUEUED' || activeWorkspace?.executionResult?.status === 'RUNNING') {
+        milestone = 'RUNNING';
+      } else if (activeWorkspace?.executionResult) {
+        milestone = 'EXECUTED';
+      } else if (activeWorkspace && (activeWorkspace.revision > 0 || allSnapshots.some((s) => s.workspaceId === activeWorkspace.id))) {
+        milestone = 'SAVED';
+      }
+
+      const passedCount = activeWorkspace?.executionResult?.passedCount ?? 0;
+      const totalCount = activeWorkspace?.executionResult?.totalCount ?? (activeWorkspace?.executionResult?.results?.length ?? 0);
+      const passRatio = totalCount > 0 ? Number((passedCount / totalCount).toFixed(2)) : 0;
+      const lastExecutedAt = activeWorkspace?.executionResult?.finishedAt ?? activeWorkspace?.executionResult?.startedAt ?? null;
+
+      const studentAlert = alerts.find((a) => normalizeEmail(a.studentEmail) === studentEmail && a.status === 'ACTIVE');
+
+      const studentAssessments = assessments.filter((assessment) =>
+        normalizeEmail(assessment.studentEmail) === studentEmail);
+      const studentAssessment = activeWorkspace
+        ? studentAssessments.find((assessment) => assessment.workspaceId === activeWorkspace.id)
+        : studentAssessments[0];
+      const studentIssueCases = issueCases.filter((issueCase) =>
+        normalizeEmail(issueCase.studentEmail) === studentEmail
+        && ['ACTIVE', 'OPEN'].includes(issueCase.status));
+      const studentIssueCase = studentIssueCases.find((issueCase) =>
+        issueCase.workspaceId === activeWorkspace?.id) ?? studentIssueCases[0];
+      let aiStatus = 'UNEVALUATED';
+      if (studentAlert || studentIssueCase) {
+        aiStatus = 'ACTIVE_ALERT';
+      } else if (studentAssessment?.state === 'FAILED' || studentAssessment?.resultCode === 'INTERNAL_ERROR' || studentAssessment?.resultCode === 'TIMEOUT') {
+        aiStatus = 'AI_ERROR';
+      } else if (studentAssessment?.state === 'EVALUATED'
+        || (studentAssessment?.state === 'COMPLETED' && studentAssessment?.resultCode === 'NO_ISSUES')) {
+        aiStatus = 'NO_ISSUES';
+      }
+
+      const activityTimestamps = [
+        liveDraft?.lastSeenAt ?? 0,
+        Date.parse(activeWorkspace?.updatedAt ?? '') || 0,
+        Date.parse(activeWorkspace?.executionResult?.finishedAt ?? '') || 0,
+        Date.parse(activeWorkspace?.executionResult?.startedAt ?? '') || 0,
+        Date.parse(member.enrolledAt ?? '') || 0,
+      ];
+      const lastActivityTime = Math.max(...activityTimestamps);
+      const lastActivityAt = lastActivityTime > 0 ? new Date(lastActivityTime).toISOString() : null;
+      const idleMinutes = lastActivityAt ? Math.max(0, Math.floor((Date.now() - lastActivityTime) / 60000)) : null;
+      const isStale = idleMinutes === null || idleMinutes >= 10;
+      const isConnected = Boolean(liveDraft);
+
+      return {
+        studentId: member.studentId ?? member.id,
+        studentName: member.studentName ?? member.name ?? studentEmail.split('@')[0],
+        studentEmail,
+        avatar: member.avatar ?? null,
+        status: member.status ?? 'ACTIVE',
+        activeProblem,
+        milestone,
+        testProgress: {
+          passedCount,
+          totalCount,
+          passRatio,
+          lastExecutedAt,
+        },
+        activeAlert: studentAlert ? {
+          id: studentAlert.id,
+          ruleType: studentAlert.ruleType,
+          severity: studentAlert.severity,
+          message: studentAlert.message,
+          createdAt: studentAlert.createdAt,
+          consecutiveFailures: studentAlert.details?.consecutiveCount ?? null,
+        } : null,
+        activeIssueCase: studentIssueCase ? {
+          id: studentIssueCase.id,
+          problemType: studentIssueCase.problemType?.name ?? studentIssueCase.problemTypeId,
+          createdAt: studentIssueCase.createdAt,
+        } : null,
+        aiStatus,
+        lastActivityAt,
+        idleMinutes,
+        isStale,
+        isConnected,
+        practiceMode,
+      };
+    });
+
+    const summary = {
+      totalStudents: studentList.length,
+      activeCount: studentList.filter((s) => !s.isStale && (s.isConnected || s.milestone !== 'NOT_STARTED')).length,
+      staleCount: studentList.filter((s) => s.isStale).length,
+      alertCount: studentList.filter((s) => s.aiStatus === 'ACTIVE_ALERT').length,
+      submittedCount: studentList.filter((s) => s.milestone === 'SUBMITTED').length,
+      lastRefreshedAt: new Date().toISOString(),
+    };
+
+    sendJson(response, 200, {
+      classroom: item,
+      students: studentList,
+      summary,
+    });
     return;
   }
 
@@ -2313,6 +2669,16 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       labId: practiceContext.lab.id,
       labAssignmentId: practiceContext.labAssignment.id,
     });
+    if (submission.totalCount > 0 && submission.passedCount === submission.totalCount) {
+      await issueDetection.recordAcceptedSubmission({
+        id: submission.id,
+        classroomId: classroomItem.id,
+        workspaceId: targetWorkspace.id,
+        assignmentVersionId: version.id,
+        studentEmail: user.email,
+        acceptedAt,
+      });
+    }
     try {
       const snapshot = await recordWorkspaceSnapshot({ workspace: targetWorkspace, trigger: 'SUBMIT', sourceCode, assignmentVersionId: version.id });
       await enqueueAssessment({
@@ -2502,6 +2868,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const studentPreview = requestUrl.searchParams.get('view') === 'student';
     const visibleAssignments = assignments
       .filter((assignment) => assignment.classroomId === item.id)
+      .filter((assignment) => assignment.legacyDeleted !== true)
       .filter((assignment) => (!studentPreview && user.role !== 'student') || assignment.status === 'PUBLISHED')
       .map((assignment) => publicAssignment(assignment, studentPreview || user.role === 'student' ? 'student' : user.role));
     sendJson(response, 200, { items: visibleAssignments });
@@ -2530,6 +2897,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const body = await readRequestBody(request);
     const referenceSolution = typeof body.referenceSolution === 'string'
       ? body.referenceSolution.trim()
@@ -2558,6 +2926,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canAccessClass(classroomItem)) deny();
     const assignment = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (assignment.legacyDeleted === true) notFound();
     if (user.role === 'student' && assignment.status !== 'PUBLISHED') notFound();
     sendJson(response, 200, { item: publicAssignment(assignment, user.role) });
     return;
@@ -2567,11 +2936,12 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const body = await readRequestBody(request);
     const patch = normalizeAssignmentPatch(body.patch ?? body);
     const updated = { ...current, ...patch, classroomId: current.classroomId, status: current.status };
     const contentChanged = Object.keys(patch).some((field) =>
-      JSON.stringify(current[field]) !== JSON.stringify(patch[field]));
+      !isDeepStrictEqual(current[field], patch[field]));
     if (contentChanged) {
       if (current.status === 'PUBLISHED') {
         const previousVersion = assignmentVersions
@@ -2630,11 +3000,17 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     await mutate(assignmentFile, initialAssignments, (records) => {
       const index = records.findIndex((record) => record.id === current.id);
       if (index < 0) notFound();
-      records.splice(index, 1);
-      return true;
+      const hasPublishedHistory = assignmentVersions.some((version) => version.assignmentId === current.id);
+      if (!hasPublishedHistory) {
+        records.splice(index, 1);
+        return true;
+      }
+      records[index] = { ...records[index], status: 'ARCHIVED', legacyDeleted: true };
+      return records[index];
     });
     sendJson(response, 200, { deleted: true, item: current });
     return;
@@ -2644,6 +3020,7 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
     const classroomItem = classroom(parts[3]);
     if (!canManageAssignment(classroomItem)) deny();
     const current = assignments.find((record) => record.id === parts[5] && record.classroomId === classroomItem.id) ?? notFound();
+    if (current.legacyDeleted === true) notFound();
     const errors = validatePublishableAssignment(current);
     if (Object.keys(errors).length > 0) throw validationError(apiError, errors);
     if (current.status === 'PUBLISHED') {
@@ -2671,6 +3048,104 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
   }
 
   
+  if (parts[2] === 'workspaces' && parts[3] && parts[4] === 'live-draft') {
+    const { workspace, classroomItem, lab, member, open } = await liveWorkspaceContext(parts[3]);
+    const isOwner = user.role === 'student' && normalizeEmail(user.email) === normalizeEmail(workspace.ownerEmail);
+    const isViewer = isLiveLecturer(classroomItem);
+    if (!isOwner && !isViewer) deny();
+    const action = parts[5];
+    if (request.method === 'GET' && !action) {
+      if (!isViewer) deny();
+      if (!member) deny();
+      if (!open) throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+      const draft = liveDrafts.current(workspace.id);
+      response.setHeader('Cache-Control', 'no-store');
+      sendJson(response, 200, { draft: draft ? {
+        sourceCode: draft.sourceCode, revision: draft.revision, updatedAt: draft.updatedAt,
+      } : null });
+      return;
+    }
+    if (request.method === 'GET' && action === 'events') {
+      if (!isViewer) deny();
+      if (!open) throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+      response.writeHead(200, {
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Origin': CORS_ORIGIN,
+        'Cache-Control': 'no-store, no-transform',
+        Connection: 'keep-alive',
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'X-Accel-Buffering': 'no',
+      });
+      response.flushHeaders?.();
+      const sendEvent = (event) => {
+        if (response.destroyed || response.writableEnded) return;
+        const { draft, ...rest } = event;
+        const payload = draft
+          ? { ...rest, draft: { sourceCode: draft.sourceCode, revision: draft.revision, updatedAt: draft.updatedAt } }
+          : rest;
+        response.write(`event: ${event.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+        if (event.type === 'ended') response.end();
+      };
+      const unsubscribe = liveDrafts.subscribe(workspace.id, sendEvent);
+      const initial = liveDrafts.current(workspace.id);
+      sendEvent(initial ? { type: 'draft', draft: initial } : { type: 'disconnected' });
+      let checking = false;
+      const heartbeat = setInterval(async () => {
+        if (checking || response.destroyed || response.writableEnded) return;
+        checking = true;
+        try {
+          const latest = await liveWorkspaceContext(workspace.id);
+          if (!latest.open || !isLiveLecturer(latest.classroomItem)) {
+            liveDrafts.end(workspace.id, latest.open ? 'forbidden' : 'lab-ended');
+            sendEvent({ type: 'ended', reason: latest.open ? 'forbidden' : 'lab-ended' });
+            response.end();
+            return;
+          }
+          liveDrafts.current(workspace.id);
+          response.write(': keep-alive\n\n');
+        } catch {
+          sendEvent({ type: 'ended', reason: 'unavailable' });
+          response.end();
+        } finally {
+          checking = false;
+        }
+      }, 2_000);
+      heartbeat.unref?.();
+      response.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+      return;
+    }
+    if (!isOwner || request.method !== 'POST' || !['', 'heartbeat', 'leave'].includes(action ?? '')) deny();
+    const body = await readRequestBody(request);
+    const publisherId = String(body.publisherId ?? '');
+    if (!/^[A-Za-z0-9-]{8,80}$/.test(publisherId)) {
+      throw apiError(400, 'INVALID_PUBLISHER', 'publisherId is invalid.');
+    }
+    if (action === 'leave') {
+      liveDrafts.leave(workspace.id, publisherId);
+      sendJson(response, 200, { connected: false });
+      return;
+    }
+    if (!open) {
+      liveDrafts.end(workspace.id, 'lab-ended');
+      throw apiError(409, 'LIVE_DRAFT_UNAVAILABLE', 'LAB is not live.');
+    }
+    if (action === 'heartbeat') {
+      const connected = liveDrafts.heartbeat(workspace.id, publisherId);
+      sendJson(response, 200, { connected });
+      return;
+    }
+    if (typeof body.sourceCode !== 'string') throw apiError(400, 'INVALID_INPUT', 'sourceCode must be a string.');
+    if (body.sourceCode.length > MAX_SOURCE_CODE_LENGTH) {
+      throw apiError(413, 'SOURCE_CODE_TOO_LARGE', 'Source code is too large.');
+    }
+    const draft = liveDrafts.publish(workspace.id, publisherId, body.sourceCode, body.claim === true);
+    if (!draft) throw apiError(409, 'LIVE_PUBLISHER_REPLACED', 'Another tab is sharing this workspace.');
+    liveDrafts.tagLab(workspace.id, lab.id);
+    liveDrafts.tagOwner(workspace.id, classroomItem.id, normalizeEmail(workspace.ownerEmail));
+    sendJson(response, 200, { revision: draft.revision, updatedAt: draft.updatedAt, connected: true });
+    return;
+  }
+
   if (parts[2] === 'workspaces' && parts[3] && parts[4] === 'status' && request.method === 'GET') {
     if (user.role === 'admin') deny();
     const workspaces = await readRecords(workspaceFile, initialWorkspaces);
@@ -3197,6 +3672,9 @@ export async function handleCodePulse({ request, response, requestUrl, user, sen
       stored.updatedAt = timestamp;
       return stored;
     });
+    if (requestedStatus === 'revoked') {
+      liveDrafts.endStudent(updated.classroomId, normalizeEmail(updated.studentEmail ?? updated.userEmail));
+    }
     sendJson(response, 200, { item: updated });
     return;
   }

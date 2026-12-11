@@ -1,0 +1,22 @@
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: spm_test
+      POSTGRES_PASSWORD: disposable_test_only
+      POSTGRES_DB: spm_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spm_test -d spm_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  release-harness:
+    build:
+      context: ../..
+      dockerfile: deploy/test/Dockerfile.database
+    environment:
+      DATABASE_URL: postgresql://spm_test:disposable_test_only@database:5432/spm_test
+      SPM_DISPOSABLE_INTEGRATION: '1'
+    depends_on:
+      database:
+        condition: service_healthy

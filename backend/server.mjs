@@ -1,6 +1,8 @@
+import { fixtureMode } from './repositories/index.mjs';
+import { databasePool, closeDatabase } from './repositories/postgres.mjs';
 import http from 'node:http';
 
-import { PORT, SUBMISSIONS_FILE } from './config.mjs';
+import { PORT } from './config.mjs';
 import { handleRequest } from './routes.mjs';
 import { sendJson } from './http.mjs';
 import {
@@ -9,6 +11,7 @@ import {
   initializeCodePulseIssueDetection,
 } from './codepulse.mjs';
 
+if (!fixtureMode) await databasePool().query('SELECT version FROM spm.schema_migrations');
 await initializeCodePulseExecutions();
 await initializeCodePulseGrading();
 try {
@@ -32,5 +35,7 @@ const server = http.createServer((request, response) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log('SPM Node.js backend listening at http://localhost:' + server.address().port);
-  console.log('Persistent submission data: ' + SUBMISSIONS_FILE);
+  console.log('Persistent storage: ' + (fixtureMode ? 'test fixtures' : 'PostgreSQL'));
 });
+
+process.on('SIGTERM', () => server.close(async () => { await closeDatabase(); process.exit(0); }));

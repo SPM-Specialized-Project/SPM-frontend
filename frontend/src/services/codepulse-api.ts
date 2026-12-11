@@ -1,6 +1,7 @@
 import { useAuthStore } from '@/stores/auth.store';
 
 import { apiClient, request } from './api-client';
+import { ISSUE_NOTIFICATION_READ_EVENT } from './issue-notification-events';
 
 export type CodePulseClassroom = {
   id: string;
@@ -50,6 +51,20 @@ export type CodePulseWorkspace = {
   executionResult: CodePulseExecutionResult | null;
   problem?: CodePulseWorkspaceProblem;
   updatedAt?: string;
+};
+
+export type CodePulseLiveWorkspace = {
+  workspaceId: string;
+  studentEmail: string;
+  studentName: string;
+  problemTitle: string;
+  connected: boolean;
+};
+
+export type CodePulseLiveDraftEvent = {
+  type: 'draft' | 'disconnected' | 'ended' | 'transport-error';
+  draft?: { sourceCode: string; revision: number; updatedAt: string };
+  reason?: string;
 };
 
 export type RevisionConflictDetails = {
@@ -237,6 +252,61 @@ export type CodePulseLecturerJudgment = Omit<
 > & {
   testResults: CodePulseLecturerTestResult[];
   internalError: string | null;
+};
+
+export type CodePulseStudentProgress = {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  avatar: string | null;
+  status: string;
+  activeProblem: {
+    assignmentId: string;
+    title: string;
+    labId: string | null;
+    labTitle: string | null;
+  } | null;
+  milestone: 'NOT_STARTED' | 'SAVED' | 'RUNNING' | 'EXECUTED' | 'SUBMITTED';
+  testProgress: {
+    passedCount: number;
+    totalCount: number;
+    passRatio: number;
+    lastExecutedAt: string | null;
+  };
+  activeAlert: {
+    id: string;
+    ruleType: string;
+    severity: 'INFO' | 'WARNING' | 'CRITICAL';
+    message: string;
+    createdAt: string;
+    consecutiveFailures: number | null;
+  } | null;
+  activeIssueCase: {
+    id: string;
+    problemType: string;
+    createdAt: string;
+  } | null;
+  aiStatus: 'NO_ISSUES' | 'UNEVALUATED' | 'AI_ERROR' | 'ACTIVE_ALERT';
+  lastActivityAt: string | null;
+  idleMinutes: number | null;
+  isStale: boolean;
+  isConnected: boolean;
+  practiceMode: 'IN_LAB' | 'HOMEWORK' | 'OUTSIDE';
+};
+
+export type CodePulseDashboardSummary = {
+  totalStudents: number;
+  activeCount: number;
+  staleCount: number;
+  alertCount: number;
+  submittedCount: number;
+  lastRefreshedAt: string;
+};
+
+export type CodePulseRealtimeDashboardResponse = {
+  classroom: CodePulseClassroom;
+  students: CodePulseStudentProgress[];
+  summary: CodePulseDashboardSummary;
 };
 
 export type CodePulseWorkspaceSubmission = {
@@ -543,6 +613,11 @@ export type CodePulseIssueCase = {
   classroomId: string;
   workspaceId: string;
   studentEmail: string;
+  studentName?: string;
+  studentId?: string | null;
+  joinedAt?: string;
+  membershipId?: string;
+  isNew?: boolean;
   assignmentId: string;
   assignmentVersionId: string | null;
   problemTypeId: string;
@@ -553,7 +628,116 @@ export type CodePulseIssueCase = {
   updatedAt: string;
   evidence: CodePulseCaseEvidence[];
   relatedTestCaseIds: string[];
+  reviewHistory?: Array<{ status: 'RESOLVED' | 'DISMISSED'; actor: string | null; createdAt: string; reason?: string }>;
 };
+
+type InspectionCode = {
+  id: string;
+  revision: number | null;
+  assignmentVersionId: string | null;
+  createdAt: string | null;
+  sourceCode: string;
+};
+
+export type InspectionTest = { testCaseId: string; status: string; passed: boolean; trace: string | null };
+
+export type CodePulseInspection = {
+  issue: CodePulseIssueCase | null;
+  studentEmail: string;
+  problem: { id: string | null; title: string | null; versionId: string | null; version: number | null };
+  alertSnapshot: InspectionCode | null;
+  currentCode: InspectionCode | null;
+  timeline: Array<{
+    id: string;
+    kind: 'SNAPSHOT' | 'RUN' | 'SUBMIT';
+    createdAt: string;
+    snapshot: Omit<InspectionCode, 'sourceCode'> | null;
+    executionId: string | null;
+    submissionId: string | null;
+    status: string | null;
+  }>;
+  selectedEvent: {
+    id: string;
+    snapshot: InspectionCode | null;
+    eventCode: InspectionCode | null;
+    executionId: string | null;
+    submissionId: string | null;
+    compilerTrace: string | null;
+    submissionVerdict: string | null;
+    runTests: InspectionTest[];
+    submissionTests: InspectionTest[];
+  } | null;
+  hintHistory: Array<{ id: string; createdAt: string }>;
+};
+
+export type CodePulseIssueNotification = {
+  id: string;
+  notificationType?: 'CASE' | 'GROUP';
+  memberCount?: number;
+  classroomId: string;
+  problemTypeId: string;
+  status: 'ACTIVE' | 'RESOLVED' | 'DISMISSED';
+  updatedAt: string;
+  isRead: boolean;
+  studentName: string;
+  studentId: string | null;
+  problemName: string;
+  failureStatus: string | null;
+  hiddenTestSummary: { passed: number; total: number } | null;
+};
+
+export type CodePulseIssueGroup = {
+  id: string;
+  classroomId: string;
+  assignmentId: string;
+  problemTypeId: string;
+  problemType: { id: string; name: string; description?: string };
+  createdAt: string;
+  updatedAt: string;
+  members: CodePulseIssueCase[];
+};
+
+export type CodePulseIssueGroupSummary = Pick<
+  CodePulseIssueGroup,
+  'id' | 'classroomId' | 'assignmentId' | 'problemTypeId' | 'createdAt' | 'updatedAt'
+>;
+
+function subscribeUpdates(url: string, onUpdate: () => void, signal: AbortSignal) {
+  const token = useAuthStore.getState().token;
+  let retryDelay = 1_000;
+  void (async () => {
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(url, {
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal,
+        });
+        if (response.status === 401 || response.status === 403) return;
+        if (!response.ok || !response.body) throw new Error('Không thể kết nối thông báo.');
+        retryDelay = 1_000;
+        onUpdate();
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() ?? '';
+          if (frames.some((frame) => frame.split(/\r?\n/).some((line) => line.startsWith('data:')))) onUpdate();
+        }
+        if (signal.aborted) return;
+        throw new Error('Kết nối thông báo đã đóng.');
+      } catch {
+        if (signal.aborted) return;
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
+        retryDelay = Math.min(retryDelay * 2, 15_000);
+      }
+    }
+  })();
+}
 
 export const codePulseApi = {
   listTerms: (courseId = '13') =>
@@ -655,6 +839,23 @@ export const codePulseApi = {
         `/codepulse/classrooms/${encodeURIComponent(id)}/dashboard`,
       ),
     ),
+  getRealtimeDashboard: (
+    classroomId: string,
+    params?: { labId?: string; problemId?: string },
+  ) =>
+    request(() => {
+      const query = new URLSearchParams();
+      if (params?.labId) query.set('labId', params.labId);
+      if (params?.problemId) query.set('problemId', params.problemId);
+      const qs = query.toString();
+      return apiClient.get<CodePulseRealtimeDashboardResponse>(
+        `/codepulse/classrooms/${encodeURIComponent(classroomId)}/realtime-dashboard${qs ? `?${qs}` : ''}`,
+      );
+    }),
+  listLiveWorkspaces: (classroomId: string, labId: string) =>
+    request(() => apiClient.get<{ items: CodePulseLiveWorkspace[]; live: boolean }>(
+      `/codepulse/classrooms/${encodeURIComponent(classroomId)}/labs/${encodeURIComponent(labId)}/live-workspaces`,
+    )),
   listAssessments: (classroomId: string) =>
     request(() =>
       apiClient.get<{ items: CodePulseAssessment[] }>('/codepulse/assessments', {
@@ -666,54 +867,48 @@ export const codePulseApi = {
       url: '/codepulse/issue-events',
       params: { classroomId },
     });
-    const token = useAuthStore.getState().token;
-    let retryDelay = 1_000;
-
-    void (async () => {
-      while (!signal.aborted) {
-        try {
-          const response = await fetch(url, {
-            credentials: 'include',
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-            signal,
-          });
-          if (response.status === 401 || response.status === 403) return;
-          if (!response.ok || !response.body) throw new Error('Issue update stream is unavailable.');
-
-          retryDelay = 1_000;
-          onUpdate();
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          while (!signal.aborted) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() ?? '';
-            if (frames.some((frame) => frame.split(/\r?\n/).some((line) => line.startsWith('data:')))) onUpdate();
-          }
-          if (signal.aborted) return;
-          throw new Error('Issue update stream closed.');
-        } catch {
-          if (signal.aborted) return;
-          await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
-          retryDelay = Math.min(retryDelay * 2, 15_000);
-        }
-      }
-    })();
+    subscribeUpdates(url, onUpdate, signal);
   },
+  listIssueNotifications: () =>
+    request(() => apiClient.get<{ items: CodePulseIssueNotification[] }>('/codepulse/issue-notifications')),
+  markIssueNotificationRead: async (id: string, visibleMemberIds?: string[]) => {
+    const result = await request(() => apiClient.post<{ read: boolean }>(`/codepulse/issue-notifications/${encodeURIComponent(id)}/read`, { visibleMemberIds }));
+    window.dispatchEvent(new Event(ISSUE_NOTIFICATION_READ_EVENT));
+    return result;
+  },
+  subscribeIssueNotifications: (onUpdate: () => void, signal: AbortSignal) =>
+    subscribeUpdates(apiClient.getUri({ url: '/codepulse/issue-notification-events' }), onUpdate, signal),
   listIssueCases: (classroomId: string) =>
     request(() =>
       apiClient.get<{ items: CodePulseIssueCase[] }>('/codepulse/issue-cases', {
         params: { classroomId },
       }),
     ),
-  updateIssueCase: (id: string, status: 'RESOLVED' | 'DISMISSED') =>
+  getIssueGroup: (id: string) =>
+    request(() => apiClient.get<{ item: CodePulseIssueGroup; canManage: boolean }>(`/codepulse/issue-groups/${encodeURIComponent(id)}`)),
+  listIssueGroups: (classroomId: string) =>
+    request(() => apiClient.get<{ items: CodePulseIssueGroupSummary[] }>('/codepulse/issue-groups', { params: { classroomId } })),
+  detachIssueGroupMember: (groupId: string, caseId: string) =>
+    request(() => apiClient.delete<{ detached: boolean }>(
+      `/codepulse/issue-groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(caseId)}`,
+    )),
+  getIssueCase: (id: string, eventId?: string) =>
+    request(() =>
+      apiClient.get<{ item: CodePulseInspection }>(`/codepulse/issue-cases/${encodeURIComponent(id)}`, {
+        params: { eventId },
+      }),
+    ),
+  getStudentTimeline: (workspaceId: string, eventId?: string) =>
+    request(() =>
+      apiClient.get<{ item: CodePulseInspection }>(`/codepulse/workspaces/${encodeURIComponent(workspaceId)}/timeline`, {
+        params: { eventId },
+      }),
+    ),
+  updateIssueCase: (id: string, status: 'RESOLVED' | 'DISMISSED', reason?: string) =>
     request(() =>
       apiClient.patch<{ item: Pick<CodePulseIssueCase, 'id' | 'status' | 'updatedAt'> }>(
         `/codepulse/issue-cases/${encodeURIComponent(id)}`,
-        { status },
+        { status, ...(reason ? { reason } : {}) },
       ),
     ),
   getProblem: (classroomId: string, problemId: string) =>
@@ -880,6 +1075,53 @@ export const codePulseApi = {
         practiceWindow?: CodePulseLabAssignment;
       }>(`/codepulse/workspaces/${encodeURIComponent(id)}`),
     ),
+  publishLiveDraft: (id: string, publisherId: string, sourceCode: string, claim = false) =>
+    request(() => apiClient.post<{ revision: number; updatedAt: string; connected: boolean }>(
+      `/codepulse/workspaces/${encodeURIComponent(id)}/live-draft`, { publisherId, sourceCode, claim },
+    )),
+  heartbeatLiveDraft: (id: string, publisherId: string) =>
+    request(() => apiClient.post<{ connected: boolean }>(
+      `/codepulse/workspaces/${encodeURIComponent(id)}/live-draft/heartbeat`, { publisherId },
+    )),
+  leaveLiveDraft: (id: string, publisherId: string) =>
+    request(() => apiClient.post(`/codepulse/workspaces/${encodeURIComponent(id)}/live-draft/leave`, { publisherId })),
+  getLiveDraft: (id: string) => request(() => apiClient.get<{
+    draft: { sourceCode: string; revision: number; updatedAt: string } | null;
+  }>(`/codepulse/workspaces/${encodeURIComponent(id)}/live-draft`)),
+  subscribeLiveDraft(workspaceId: string, onEvent: (event: CodePulseLiveDraftEvent) => void, signal: AbortSignal) {
+    const url = apiClient.getUri({ url: `/codepulse/workspaces/${encodeURIComponent(workspaceId)}/live-draft/events` });
+    const token = useAuthStore.getState().token;
+    void (async () => {
+      try {
+        const response = await fetch(url, {
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal,
+        });
+        if (response.status === 409) { onEvent({ type: 'ended', reason: 'lab-ended' }); return; }
+        if (response.status === 401 || response.status === 403) { onEvent({ type: 'ended', reason: 'forbidden' }); return; }
+        if (!response.ok || !response.body) throw new Error(`Live stream unavailable (${response.status}).`);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() ?? '';
+          for (const frame of frames) {
+            const eventName = frame.match(/^event: (.+)$/m)?.[1];
+            const data = frame.match(/^data: (.+)$/m)?.[1];
+            if (eventName && data) onEvent(JSON.parse(data) as CodePulseLiveDraftEvent);
+          }
+        }
+        if (!signal.aborted) onEvent({ type: 'transport-error' });
+      } catch {
+        if (!signal.aborted) onEvent({ type: 'transport-error' });
+      }
+    })();
+  },
   getStudentWorkspace: (classroomId: string, assignmentId: string) =>
     request(() =>
       apiClient.get<{ item: CodePulseWorkspace }>(

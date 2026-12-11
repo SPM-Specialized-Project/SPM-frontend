@@ -55,6 +55,10 @@ test('roster keeps history and uses authenticated identity', async (t) => {
   const url = await startBackend(t);
   const tutor = await login(url, 'tutor@gmail.com', 'tutor123');
   const student = await login(url, 'student@gmail.com', 'student123');
+  const lecturer = await login(url, 'lecturer@gmail.com', 'lecturer123');
+  const otherLecturer = await login(url, 'lecturer2@gmail.com', 'lecturer2123');
+  assert.equal((await request(`${url}/api/classrooms/13/memberships`, lecturer)).status, 200);
+  assert.equal((await request(`${url}/api/classrooms/13/memberships`, otherLecturer)).status, 403);
   const roster = `${url}/api/classrooms/1/memberships`;
 
   assert.equal((await request(roster, null)).status, 401);
@@ -160,4 +164,12 @@ test('roster keeps history and uses authenticated identity', async (t) => {
     ],
   );
   assert.equal(courseThreeRoster.data.permissions.canCreate, true);
+  const secondStudent = await request(`${url}/api/classrooms/13/memberships`, lecturer, 'POST', {
+    studentEmail: 'student2@gmail.com',
+  });
+  assert.equal(secondStudent.status, 201);
+  assert.equal(secondStudent.data.item.studentId, 'student-account-2');
+  assert.equal((await request(`${url}/api/classrooms/13/memberships`, otherLecturer, 'POST', {
+    studentEmail: 'student2@gmail.com',
+  })).status, 403);
 });

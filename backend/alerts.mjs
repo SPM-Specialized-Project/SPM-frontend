@@ -1,36 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { ALERTS_FILE, DATA_DIRECTORY } from './config.mjs';
+import { repository } from './repositories/index.mjs';
 
-let alertsMutationQueue = Promise.resolve();
 
 // In-memory tracking of consecutive failure counters
 const consecutiveFailures = new Map();
 const consecutiveTimeouts = new Map();
 
-async function readAlerts() {
-  await mkdir(DATA_DIRECTORY, { recursive: true });
-  try {
-    const raw = await readFile(ALERTS_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    await writeFile(ALERTS_FILE, '[]\n', 'utf8');
-    return [];
-  }
-}
-
-function mutateAlerts(callback) {
-  const result = alertsMutationQueue.then(async () => {
-    const records = await readAlerts();
-    const value = await callback(records);
-    await writeFile(ALERTS_FILE, `${JSON.stringify(records, null, 2)}\n`, 'utf8');
-    return value;
-  });
-  alertsMutationQueue = result.catch(() => {});
-  return result;
-}
+const readAlerts = () => repository('alerts').read();
+const mutateAlerts = (callback) => repository('alerts').mutate(callback);
 
 export async function evaluateExecutionAlert({
   workspace,

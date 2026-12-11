@@ -79,15 +79,27 @@ export type RemoteDataSource<T extends DataEntity> = {
   remove?: (id: string) => Promise<boolean>;
 };
 
+const remoteStoreResets = new Set<() => void>();
+export function clearRemoteDataStores() {
+  remoteStoreResets.forEach((reset) => reset());
+}
+
 export function createRemoteDataStore<T extends DataEntity>(
-  seed: readonly T[],
+  _seed: readonly T[],
   source: RemoteDataSource<T>,
 ): DataStore<T> & { refresh: () => Promise<void> } {
-  const local = createDataStore(seed);
+  // Remote resources must never flash another identity's fixture records while
+  // the authenticated request is loading or has failed.
+  const local = createDataStore<T>([]);
+  let epoch = 0;
+  const reset = () => { epoch += 1; local.reset(); };
+  remoteStoreResets.add(reset);
 
   const sync = (task: Promise<T | undefined> | Promise<boolean> | undefined) => {
+    const requestedEpoch = epoch;
     void task
       ?.then((remote) => {
+        if (requestedEpoch !== epoch) return;
         if (typeof remote === 'object' && remote !== null && 'id' in remote) {
           local.upsert(remote as T);
         }
@@ -99,7 +111,12 @@ export function createRemoteDataStore<T extends DataEntity>(
 
   return {
     ...local,
-    refresh: async () => local.replaceAll(await source.list()),
+    reset,
+    refresh: async () => {
+      const requestedEpoch = epoch;
+      const records = await source.list();
+      if (requestedEpoch === epoch) local.replaceAll(records);
+    },
     create: (record) => {
       const created = local.create(record);
       sync(source.create?.(created));
