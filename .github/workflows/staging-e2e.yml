@@ -76,11 +76,11 @@ jobs:
     if: >-
       needs.promotion-source.result == 'success' &&
       needs.deploy-staging.result == 'success'
-    uses: SPM-Specialized-Project/test-E2E/.github/workflows/run-from-spm.yml@e4e51a156e28a6d2cbf3bf857e165a243501042e
+    uses: SPM-Specialized-Project/test-E2E/.github/workflows/run-from-spm.yml@327c4aad062639b5521018342c846774cba20d83
     with:
       base_url: ${{ needs.deploy-staging.outputs.public_url }}
       app_ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      tests_ref: e4e51a156e28a6d2cbf3bf857e165a243501042e
+      tests_ref: 327c4aad062639b5521018342c846774cba20d83
 
   e2e-remote:
     name: E2E (test-E2E runner)
