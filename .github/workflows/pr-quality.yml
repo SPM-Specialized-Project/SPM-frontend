@@ -1,6 +1,7 @@
 name: Frontend PR Quality
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-pr-quality-${{ github.event.pull_request.number }}
+  group: frontend-pr-quality-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,6 +46,14 @@ jobs:
       - name: Type check
         run: npm run check-types
 
+      - name: Test classroom monitoring regressions
+        run: |
+          npx vitest run --maxWorkers=1 \
+            'src/features/~_private/~course/~$id/components/realtime-classroom-dashboard.test.tsx' \
+            'src/features/~_private/~course/~$id/components/lecturer-live-inspection.test.tsx' \
+            'src/features/~_private/~course/~$id/components/issue-notification-navigation.test.tsx' \
+            src/services/issue-notification-events.test.ts
+
       - name: Build
         run: npm run build
 
@@ -59,6 +68,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
 
       - name: Build isolated code runner
         run: docker buildx build --load -t codepulse-sandbox:1 deploy/sandbox

@@ -220,6 +220,60 @@ test('grading retries infrastructure only, preserves history and deduplicates de
   assert.equal(judgments.value().length, 2);
 });
 
+test('completed grading notifications are replayed after worker restart', async () => {
+  const jobs = memoryStore();
+  const judgments = memoryStore();
+  const submissions = memoryStore([submission]);
+  const completed = [];
+  const options = {
+    readJobs: jobs.read,
+    mutateJobs: jobs.mutate,
+    readJudgments: judgments.read,
+    mutateJudgments: judgments.mutate,
+    readSubmissions: submissions.read,
+    mutateSubmissions: submissions.mutate,
+    loadAssignmentVersion: async () => version([{ id: 'case', input: 'x', expectedOutput: 'ok', weight: 1 }]),
+    evaluator: (input) => evaluateSubmission({ ...input, imageId, runner: async () => batch([success('ok')]) }),
+    onCompleted: async (record, judgment) => completed.push([record.id, judgment.verdict]),
+    concurrency: 0,
+  };
+  const queue = createGradingQueue(options);
+  const job = await queue.enqueue(submission.id);
+  await queue.process(job.id);
+  assert.deepEqual(completed, [[submission.id, 'ACCEPTED']]);
+  await createGradingQueue(options).initialize();
+  assert.deepEqual(completed, [[submission.id, 'ACCEPTED'], [submission.id, 'ACCEPTED']]);
+});
+
+test('submission draining waits for an in-flight grading notification', async () => {
+  const jobs = memoryStore();
+  const judgments = memoryStore();
+  const submissions = memoryStore([submission]);
+  let started;
+  let release;
+  const entered = new Promise((resolve) => { started = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const queue = createGradingQueue({
+    readJobs: jobs.read, mutateJobs: jobs.mutate,
+    readJudgments: judgments.read, mutateJudgments: judgments.mutate,
+    readSubmissions: submissions.read, mutateSubmissions: submissions.mutate,
+    loadAssignmentVersion: async () => version([{ id: 'case', input: 'x', expectedOutput: 'ok', weight: 1 }]),
+    evaluator: (input) => evaluateSubmission({ ...input, imageId, runner: async () => batch([success('ok')]) }),
+    onCompleted: async () => { started(); await gate; },
+    concurrency: 0,
+  });
+  const job = await queue.enqueue(submission.id);
+  const processing = queue.process(job.id);
+  await entered;
+  let drained = false;
+  const draining = queue.drainSubmissions([submission.id]).then(() => { drained = true; });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(drained, false);
+  release();
+  await Promise.all([processing, draining]);
+  assert.equal(drained, true);
+});
+
 test('student failures finalize without infrastructure retry', async () => {
   for (const sandboxStatus of ['SUCCESS', 'COMPILE_ERROR', 'RUNTIME_ERROR',
     'TIME_LIMIT_EXCEEDED', 'MEMORY_LIMIT_EXCEEDED', 'OUTPUT_LIMIT_EXCEEDED']) {

@@ -1,5 +1,7 @@
 # SOFTWARE-ENGINEER-BTL
 
+Measured queue-recovery results and reproduction commands: [benchmarks/queue-recovery](benchmarks/queue-recovery/README.md).
+
 [![React](https://img.shields.io/badge/React-19.0.0-61DAFB?style=flat&logo=react)](https://reactjs.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=flat&logo=node.js)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
@@ -25,6 +27,10 @@
 - [License](#license)
 
 ---
+
+## Deployment
+
+The production and staging GitHub Actions workflows deploy on a self-hosted Debian 13 runner. See [docs/deploy-debian-13.md](docs/deploy-debian-13.md) for setup and operations.
 
 ## 🌟 Overview
 

@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 // Import dữ liệu giả (điều chỉnh đường dẫn nếu cần)
 import { courseStore } from '@/components/data/~mock-courses';
@@ -9,6 +9,7 @@ import {
   createPastRegistration,
 } from '@/components/data/~mock-register';
 import { useDataStore } from '@/services/use-data-store';
+import { useUserStore } from '@/stores/user.store';
 
 import { FormDropdown, FormSection, FormTextArea, type DropdownOption } from './tutor-register-form';
 
@@ -50,34 +51,20 @@ export function StudentRegister() {
   // State cho form
   // Dropdown option arrays for subject and session type (from mock data)
   const subjectOptions: DropdownOption[] = courses.map((c) => ({ id: c.id, name: `${c.title} (${c.code})` }));
-  const [isSaved, setIsSaved] = useState(true);
-  const [showSaveStatus, setShowSaveStatus] = useState(false);
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const user = useUserStore((state) => state.user);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const sessionTypeOptions: DropdownOption[] = [
     { id: 'online', name: 'Học trực tuyến' },
     { id: 'hybrid', name: 'Học trực tuyến và trực tiếp' },
   ];
 
-  const handleChange = () => {
-    setShowSaveStatus(true);
-    setIsSaved(false);
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      setIsSaved(true);
-    }, 3000);
-  };
-
+  const handleChange = () => setError(null);
+  const [subject, setSubject] = useState<DropdownOption | undefined>();
   useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const [subject, setSubject] = useState<DropdownOption>(subjectOptions[0]);
+    setSubject((current) => courses.some((course) => course.id === current?.id)
+      ? current : courses[0] ? { id: courses[0].id, name: `${courses[0].title} (${courses[0].code})` } : undefined);
+  }, [courses]);
   const [language, setLanguage] = useState(mockLanguages[0]); // Mặc định là Vietnamese
   const [sessionType, setSessionType] = useState<DropdownOption>(sessionTypeOptions[0]);
   const [location, setLocation] = useState<DropdownOption | undefined>(mockLocations[1]);
@@ -98,21 +85,37 @@ export function StudentRegister() {
 
 
 
+  const submit = async () => {
+    if (!subject || !user?.email || isSubmitting) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await createPastRegistration({
+        Name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email,
+        Email: user.email,
+        course: subject,
+        language,
+        sessionType,
+        location: sessionType.id === 'online' ? undefined : location,
+        specialRequest,
+      });
+      await navigate({ to: '/registration-history' });
+    } catch {
+      setError('Chưa lưu được đăng ký. Vui lòng kiểm tra kết nối và thử lại. Nội dung vẫn được giữ trong form.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100">
 
-      {showSaveStatus && (
-        <div className={`rounded px-4 py-2 text-center text-white shadow-lg transition-colors ${
-          isSaved ? 'bg-green-500' : 'bg-orange-500'
-        }`}>
-          {isSaved ? 'Đã lưu' : 'Chưa lưu'}
-        </div>
-      )}
+      {error && <p role="alert" className="p-4 text-red-700">{error}</p>}
       {/* Form Content */}
       <main className="p-6">
         <form
           className="relative rounded-lg bg-white shadow-custom-yellow"
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={(e) => { e.preventDefault(); void submit(); }}
         >
           {/* Container cho các trường */}
           <div className="space-y-8 p-8">
@@ -180,9 +183,7 @@ export function StudentRegister() {
                   handleChange();
                 }}
                 rows={8}
-                placeholder={
-                  `In MiniGo, an identifier is the name used to identify variables, constants, types, functions, or other user-defined elements within a program. Identifiers must adhere to the following rules:\n\n• Composition: An identifier must start with a letter (A-Z or a-z) or an underscore (_). Subsequent characters can include letters, digits (0-9), or underscores.\n• Case Sensitivity: Identifiers are case-sensitive, meaning myVariable and MyVariable are treated as distinct identifiers.\n• Length: There is no explicit limit on the length of an identifier, but it is recommended to use concise yet descriptive names for clarity.\n• Keywords Restriction: Identifiers cannot be the same as any reserved keyword in MiniGo.`
-                }
+                placeholder="Mô tả chủ đề cần hỗ trợ và thời gian phù hợp với bạn."
               />
             </FormSection>
             {/* Điểm mong muốn */}
@@ -219,41 +220,11 @@ export function StudentRegister() {
             </button>
             <button
               type="button"
-              className="rounded-lg bg-blue-700 px-6 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-800"
-              onClick={() => {
-                // Create and save registration
-                try {
-                  const rawUserStore = localStorage.getItem('userStore');
-                  const userStore = rawUserStore ? JSON.parse(rawUserStore as string) : null;
-                  const State = userStore?.state ?? null;
-                  const userLocalStore = State?.user ?? null;
-                  const stuName = userLocalStore?.firstName ?? '';
-                  const stuEmail = userLocalStore?.email ?? '';
-                  createPastRegistration({
-                    // course: subject,
-                    // language,
-                    // sessionType,
-                    // location: sessionType.id === 'online' ? undefined : location,
-                    // specialRequest,
-                    id: `reg-${Date.now()}`,
-                    Name: `${stuName}`,
-                    Email: `${stuEmail}`,
-                    course: subject,
-                    language,
-                    sessionType,
-                    specialRequest,
-                    status: 'Pending',
-                    createdAt: `${new Date().toISOString()}`,
-                  });
-                } catch (err) {
-                  console.error(err);
-                }
-
-                // Navigate to registration history
-                navigate({ to: '/registration-history' });
-              }}
+              className="rounded-lg bg-blue-700 px-6 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-800 disabled:opacity-50"
+              disabled={!subject || !user?.email || isSubmitting}
+              onClick={() => { void submit(); }}
             >
-              Đăng ký
+              {isSubmitting ? 'Đang gửi…' : 'Đăng ký'}
             </button>
           </div>
         </form>

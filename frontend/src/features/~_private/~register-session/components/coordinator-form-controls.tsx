@@ -60,7 +60,7 @@ export function FormTextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaEle
 interface FormDropdownProps {
   icon: React.ReactElement<React.SVGProps<SVGSVGElement>>;
   options: DropdownOption[];
-  selected: DropdownOption;
+  selected?: DropdownOption;
   onSelect: (option: DropdownOption) => void;
 }
 export function FormDropdown({ icon, options, selected, onSelect }: FormDropdownProps) {
@@ -82,13 +82,14 @@ export function FormDropdown({ icon, options, selected, onSelect }: FormDropdown
     <div className="relative" ref={dropdownRef}>
       <button
         type="button"
+        disabled={options.length === 0}
         className="relative w-full rounded-lg border border-gray-300 bg-gray-50 py-3 pl-12 pr-10 text-left text-gray-900 shadow-custom-yellow focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
           {React.cloneElement(icon, { className: "h-5 w-5 text-gray-400" })}
         </span>
-        <span className="block truncate">{selected.name}</span>
+        <span className="block truncate">{selected?.name ?? 'Chưa có lựa chọn'}</span>
         <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
           <ChevronDownIcon className={`size-5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </span>
@@ -101,7 +102,7 @@ export function FormDropdown({ icon, options, selected, onSelect }: FormDropdown
             {options.map((option) => (
               <li
                 key={option.id}
-                className={`cursor-pointer px-4 py-2 text-gray-900 ${option.id === selected.id
+                className={`cursor-pointer px-4 py-2 text-gray-900 ${option.id === selected?.id
                   ? 'bg-blue-700 text-white'
                   : 'hover:bg-blue-50'
                   }`}

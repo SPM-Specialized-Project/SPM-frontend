@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readRecords, unitOfWork } from './repositories/index.mjs';
 import {
   CLASSROOMS_FILE,
   LABS_FILE,
@@ -10,29 +10,21 @@ import {
   WORKSPACES_FILE,
 } from './config.mjs';
 
-async function readJsonSafe(filePath, defaultValue = []) {
-  try {
-    const parsed = JSON.parse(await readFile(filePath, 'utf8'));
-    return Array.isArray(parsed) ? parsed : defaultValue;
-  } catch {
-    return defaultValue;
-  }
-}
 
 const normalizeEmail = (value) => String(value ?? '').trim().toLowerCase();
 const isActiveStudent = (membership) => membership.status === 'ACTIVE'
   && (!membership.role || String(membership.role).toLowerCase() === 'student');
 
-export async function generateSessionReport(sessionId) {
+async function generateSessionReportSnapshot(sessionId) {
   const [classrooms, labs, sessions, memberships, assignments, submissions, activities, workspaces] = await Promise.all([
-    readJsonSafe(CLASSROOMS_FILE),
-    readJsonSafe(LABS_FILE),
-    readJsonSafe(SESSIONS_FILE),
-    readJsonSafe(MEMBERSHIPS_FILE),
-    readJsonSafe(ASSIGNMENTS_FILE),
-    readJsonSafe(CODEPULSE_SUBMISSIONS_FILE),
-    readJsonSafe(CODEPULSE_ACTIVITIES_FILE),
-    readJsonSafe(WORKSPACES_FILE),
+    readRecords(CLASSROOMS_FILE),
+    readRecords(LABS_FILE),
+    readRecords(SESSIONS_FILE),
+    readRecords(MEMBERSHIPS_FILE),
+    readRecords(ASSIGNMENTS_FILE),
+    readRecords(CODEPULSE_SUBMISSIONS_FILE),
+    readRecords(CODEPULSE_ACTIVITIES_FILE),
+    readRecords(WORKSPACES_FILE),
   ]);
 
   if (sessionId === 'empty-session-test') {
@@ -246,3 +238,5 @@ function buildReportForSession(session) {
     generatedAt: new Date().toISOString(),
   };
 }
+
+export const generateSessionReport = (id) => unitOfWork(() => generateSessionReportSnapshot(id), { readOnly: true });

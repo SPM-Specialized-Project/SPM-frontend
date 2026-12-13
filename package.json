@@ -7,7 +7,7 @@
     "backend:watch": "npm --prefix backend run dev",
     "backend:test": "npm --prefix backend test",
     "deploy:test": "node --test deploy/test/*.test.mjs",
-    "deploy:test:nginx": "node --test deploy/test/nginx-redirect.integration.mjs"
+    "deploy:test:nginx": "node --test deploy/test/nginx-redirect.integration.mjs deploy/test/nginx-stream.integration.mjs"
   },
   "main": "index.js",
   "repository": "https://github.com/Tung-Quan/SOFTWARE-ENGINEER-BTL.git",

@@ -108,9 +108,10 @@ export function StudentSessionView({
               <div className="rounded-lg bg-white p-6 shadow-md md:p-8">
                 <h2 className="mb-6 text-xl font-semibold text-gray-800">Danh sách thành viên</h2>
                 <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12">
+                  {membersList.length === 0 && <p className="col-span-full text-sm text-gray-600">Chưa có danh sách thành viên được ghi nhận.</p>}
                   {membersList.map((member) => {
                     const memberData = session?.members?.find(m => String(m.id) === member.id)
-                    const isPresent = memberData?.present ?? true
+                    const isPresent = memberData?.present
 
                     return (
                       <div key={member.id} className="flex flex-col items-center text-center">
@@ -120,7 +121,7 @@ export function StudentSessionView({
                           ? 'bg-green-100 text-green-800'
                           : 'bg-red-100 text-red-800'
                           }`}>
-                          {isPresent ? 'Có mặt' : 'Vắng mặt'}
+                          {isPresent === undefined ? 'Chưa điểm danh' : isPresent ? 'Có mặt' : 'Vắng mặt'}
                         </span>
                       </div>
                     )

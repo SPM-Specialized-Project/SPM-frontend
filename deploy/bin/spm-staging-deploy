@@ -134,10 +134,15 @@ on_exit() {
     fi
 
     if (( current_switched )); then
-      retry_command 'Restarting the previous staging backend' systemctl restart spm-staging-backend \
-        || echo 'Could not restart the previous staging backend automatically.' >&2
-      check_url 'http://127.0.0.1:18080/api/health' \
-        || echo 'The previous staging backend did not pass its health check after rollback.' >&2
+      if [[ -f "$app_root/shared/database-cutover.lock" && ! -f "$current_link/backend/repositories/postgres.mjs" ]]; then
+        systemctl stop spm-staging-backend
+        echo 'Database import committed; keeping the legacy JSON release stopped. Retry the database release.' >&2
+      else
+        retry_command 'Restarting the previous staging backend' systemctl restart spm-staging-backend \
+          || echo 'Could not restart the previous staging backend automatically.' >&2
+        check_url 'http://127.0.0.1:18080/api/health' \
+          || echo 'The previous staging backend did not pass its health check after rollback.' >&2
+      fi
     fi
 
     if (( current_switched || redirects_changed )); then
@@ -158,6 +163,7 @@ trap 'on_exit "$?"' EXIT
 
 rsync -a --delete "$source_root/frontend/dist/" "$release_stage/frontend/"
 rsync -a --delete --exclude='data/*.json' "$source_root/backend/" "$release_stage/backend/"
+"$app_root/runtime/node" "$source_root/deploy/database/prepare-release.mjs" "$release_stage/backend" "/etc/spm-frontend/staging.env" staging
 
 chown -R root:spm "$release_stage"
 find "$release_stage" -type d -exec chmod 0755 {} +

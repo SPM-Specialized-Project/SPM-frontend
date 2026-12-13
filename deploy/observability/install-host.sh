@@ -7,7 +7,9 @@ secrets_root='/etc/spm-observability'
 env_file="$secrets_root/grafana.env"
 
 sudo install -d -m 0755 "$install_root" "$install_root/loki" \
-  "$install_root/grafana/provisioning/datasources" "$install_root/alloy"
+  "$install_root/grafana/provisioning/datasources" "$install_root/alloy" \
+  "$install_root/grafana/provisioning/dashboards" "$install_root/prometheus" \
+  /var/lib/spm-observability/metrics
 sudo install -d -m 0700 "$secrets_root"
 sudo install -m 0644 "$source_root/compose.yml" "$install_root/compose.yml"
 sudo install -m 0644 "$source_root/compose.host.yml" "$install_root/compose.host.yml"
@@ -17,7 +19,24 @@ sudo install -m 0644 "$source_root/nginx-observability-defaults.conf" \
 sudo install -m 0644 "$source_root/loki/config.yml" "$install_root/loki/config.yml"
 sudo install -m 0644 "$source_root/grafana/provisioning/datasources/loki.yml" \
   "$install_root/grafana/provisioning/datasources/loki.yml"
+sudo install -m 0644 "$source_root/grafana/provisioning/datasources/prometheus.yml" \
+  "$install_root/grafana/provisioning/datasources/prometheus.yml"
+sudo install -m 0644 "$source_root/prometheus/prometheus.yml" "$install_root/prometheus/prometheus.yml"
+sudo install -m 0644 "$source_root/grafana/provisioning/dashboards/"* \
+  "$install_root/grafana/provisioning/dashboards/"
 sudo install -m 0644 "$source_root/alloy/config.alloy" "$install_root/alloy/config.alloy"
+sudo install -m 0755 "$source_root/collect-health.sh" "$install_root/collect-health.sh"
+printf '%s\n' '[Unit]' 'Description=Collect SPM local endpoint health metrics' \
+  'After=network-online.target' '[Service]' 'Type=oneshot' \
+  'ExecStart=/opt/spm-observability/collect-health.sh' \
+  | sudo tee /etc/systemd/system/spm-observability-health.service >/dev/null
+printf '%s\n' '[Unit]' 'Description=Refresh SPM endpoint health every 30 seconds' \
+  '[Timer]' 'OnBootSec=30s' 'OnUnitActiveSec=30s' \
+  '[Install]' 'WantedBy=timers.target' \
+  | sudo tee /etc/systemd/system/spm-observability-health.timer >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now spm-observability-health.timer
+sudo bash "$install_root/collect-health.sh"
 
 if ! sudo test -f "$env_file"; then
   grafana_password="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"

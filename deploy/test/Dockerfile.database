@@ -1,0 +1,14 @@
+FROM node:22-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends sudo \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system spm && useradd --system --gid spm spm \
+    && useradd --create-home runner \
+    && printf 'runner ALL=(root) NOPASSWD: ALL\n' > /etc/sudoers.d/disposable-runner \
+    && chmod 440 /etc/sudoers.d/disposable-runner \
+    && touch /spm-disposable-container
+WORKDIR /workspace
+COPY backend /workspace/backend
+COPY deploy /workspace/deploy
+RUN npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+ENV SPM_DISPOSABLE_INTEGRATION=1
+CMD ["node", "deploy/test/database-release.integration.mjs"]

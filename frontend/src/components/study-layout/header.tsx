@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 
 import {
@@ -10,9 +10,11 @@ import {
   SignOut,
 } from '@/components/icons';
 import ChatPopup from '@/components/study-layout/chat-popup';
-import NotificationPopup, { subscribeNotifications, getNotificationsStore } from '@/components/study-layout/notification-popup';
+import NotificationPopup from '@/components/study-layout/notification-popup';
 // import vndFormat from '@/helpers/currency-format';
 import handleAxiosError from '@/helpers/handle-axios-error';
+import { codePulseApi, type CodePulseIssueNotification } from '@/services/codepulse-api';
+import { ISSUE_NOTIFICATION_READ_EVENT } from '@/services/issue-notification-events';
 import { useAuthStore } from '@/stores';
 // import { useUserStore } from '@/stores';
 import { User } from '@/types';
@@ -37,27 +39,68 @@ const Header = ({
 
   const [dropdownOpened, setDropdownOpened] = useState(false);
   const [notificationOpened, setNotificationOpened] = useState(false);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notifications, setNotifications] = useState<CodePulseIssueNotification[]>([]);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const notificationRequest = useRef(0);
+  const notificationNavigation = useRef(0);
+  const refreshNotifications = useRef<() => void>(() => {});
   const [chatOpened, setChatOpened] = useState(false);
   const [loading, setLoading] = useState(false);
   const [openPopupSendNotification, setOpenPopupSendNotification] = useState(false);
   const navigate = useNavigate();
 
-  // subscribe to notification store so badge count stays in sync
+  const canMarkRead = user?.role === 'lecturer' || user?.isLecturer === true;
+  const canViewNotifications = canMarkRead || user?.role === 'admin';
+  const unreadCount = canMarkRead ? notifications.filter((item) => !item.isRead).length : 0;
+
   useEffect(() => {
-    try {
-      // initialize
-      const init = getNotificationsStore();
-      setUnreadCount(init.filter((i) => !i.isRead).length);
-      const unsub = subscribeNotifications((items: any[]) => {
-        setUnreadCount(items.filter((i) => !i.isRead).length);
-      });
-      return () => unsub();
-    } catch {
-      // ignore subscription errors
-      return () => { };
-    }
-  }, []);
+    setNotifications([]);
+    setNotificationError(null);
+    if (!isAuthenticated || !canViewNotifications) return;
+    const stream = new AbortController();
+    const load = async () => {
+      const requestId = ++notificationRequest.current;
+      try {
+        const response = await codePulseApi.listIssueNotifications();
+        if (!stream.signal.aborted && requestId === notificationRequest.current) {
+          setNotifications(response.data.items);
+          setNotificationError(null);
+        }
+      } catch {
+        if (!stream.signal.aborted && requestId === notificationRequest.current) {
+          setNotificationError('Không thể tải thông báo. Vui lòng thử lại sau.');
+        }
+      }
+    };
+    refreshNotifications.current = () => { void load(); };
+    const refresh = () => { void load(); };
+    window.addEventListener(ISSUE_NOTIFICATION_READ_EVENT, refresh);
+    const poll = window.setInterval(refresh, 15_000);
+    void load();
+    codePulseApi.subscribeIssueNotifications(refreshNotifications.current, stream.signal);
+    return () => {
+      stream.abort();
+      window.removeEventListener(ISSUE_NOTIFICATION_READ_EVENT, refresh);
+      window.clearInterval(poll);
+      notificationRequest.current += 1;
+      refreshNotifications.current = () => {};
+    };
+  }, [isAuthenticated, canViewNotifications, user?.email]);
+
+  const openNotification = (notification: CodePulseIssueNotification) => {
+    setNotificationOpened(false);
+    void navigate({
+      to: '/course/$id',
+      params: { id: '13' },
+      search: {
+        classroomId: notification.classroomId,
+        issueCaseId: notification.notificationType === 'GROUP' ? undefined : notification.id,
+        issueGroupId: notification.notificationType === 'GROUP' ? notification.id : undefined,
+        notificationOpen: `${Date.now()}-${++notificationNavigation.current}`,
+      },
+      hash: 'terms',
+    });
+  };
 
   const logout = async () => {
     try {
@@ -114,10 +157,13 @@ const Header = ({
             </button>
           )}
           {/* Notification/Chat Icon */}
-          <div
+          {canViewNotifications && <button
+            type="button"
             className="relative mr-4 flex size-10 cursor-pointer items-center justify-center rounded-full border border-gray-300 text-gray-600 transition-colors hover:bg-gray-100 hover:text-[#0329E9]"
             onClick={() => setNotificationOpened(!notificationOpened)}
-            title="Notifications"
+            title="Thông báo"
+            aria-label="Thông báo"
+            aria-expanded={notificationOpened}
           >
             <NotificationIcon className="size-6" />
             {/* Badge for unread notifications (optional) */}
@@ -126,7 +172,7 @@ const Header = ({
                 {unreadCount}
               </span>
             )}
-          </div>
+          </button>}
           {user?.isCoordinator && (
             <button
               onClick={() => setOpenPopupSendNotification(true)}
@@ -201,7 +247,15 @@ const Header = ({
       )}
 
       {/* Notification Popup */}
-      <NotificationPopup isOpen={notificationOpened} onClose={() => setNotificationOpened(false)} />
+      <NotificationPopup
+        isOpen={notificationOpened && canViewNotifications && isAuthenticated}
+        onClose={() => setNotificationOpened(false)}
+        notifications={notifications}
+        error={notificationError}
+        onRetry={() => refreshNotifications.current()}
+        canMarkRead={canMarkRead}
+        onRead={openNotification}
+      />
       {/* Chat Popup (activated by sticky SVG button) */}
       <ChatPopup isOpen={chatOpened} onClose={() => setChatOpened(false)} />
       {/* Send Notification Popup */}
