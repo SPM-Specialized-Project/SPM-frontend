@@ -421,19 +421,6 @@ export function createIssueDetectionService({ file, evaluate = createProvider(),
     }
   };
 
-  const missingSequence = (state, assessment) => {
-    const present = new Set(state.assessments
-      .filter((item) => item.workspaceId === assessment.workspaceId
-        && Number.isInteger(item.eventSequence)
-        && item.eventSequence > 0
-        && item.eventSequence < assessment.eventSequence)
-      .map((item) => item.eventSequence));
-    for (let sequence = 1; sequence < assessment.eventSequence; sequence += 1) {
-      if (!present.has(sequence)) return sequence;
-    }
-    return null;
-  };
-
   const orderAssessments = (items) => {
     const byWorkspace = new Map();
     for (const assessment of items) {
@@ -461,13 +448,44 @@ export function createIssueDetectionService({ file, evaluate = createProvider(),
     return ordered;
   };
 
+  // A single in-flight assessment must recheck the latest state immediately
+  // before evaluation. The batch refresh below uses a shared per-workspace index.
+  const missingSequence = (state, assessment) => {
+    const present = new Set(state.assessments
+      .filter((item) => item.workspaceId === assessment.workspaceId
+        && Number.isInteger(item.eventSequence)
+        && item.eventSequence > 0
+        && item.eventSequence < assessment.eventSequence)
+      .map((item) => item.eventSequence));
+    for (let sequence = 1; sequence < assessment.eventSequence; sequence += 1) {
+      if (!present.has(sequence)) return sequence;
+    }
+    return null;
+  };
+
   const refreshPendingQueue = async () => {
     const result = await store.mutate((state) => {
+      // The first missing positive sequence is shared by every assessment in
+      // a workspace. Index the current transaction snapshot once rather than
+      // filtering the full history separately for each pending assessment.
+      const sequencesByWorkspace = new Map();
+      for (const item of state.assessments) {
+        if (!Number.isInteger(item.eventSequence) || item.eventSequence < 1) continue;
+        if (!sequencesByWorkspace.has(item.workspaceId)) sequencesByWorkspace.set(item.workspaceId, new Set());
+        sequencesByWorkspace.get(item.workspaceId).add(item.eventSequence);
+      }
+      const firstMissingByWorkspace = new Map();
+      for (const [workspaceId, sequences] of sequencesByWorkspace) {
+        let firstMissing = 1;
+        while (sequences.has(firstMissing)) firstMissing += 1;
+        firstMissingByWorkspace.set(workspaceId, firstMissing);
+      }
       const changed = [];
       const pending = state.assessments.filter((item) => item.state === 'PENDING');
       const ready = [];
       for (const assessment of pending) {
-        const gap = missingSequence(state, assessment);
+        const firstMissing = firstMissingByWorkspace.get(assessment.workspaceId) ?? 1;
+        const gap = firstMissing < assessment.eventSequence ? firstMissing : null;
         if (gap !== null) {
           if (assessment.resultCode !== 'EVENT_SEQUENCE_GAP' || assessment.missingEventSequence !== gap) {
             assessment.resultCode = 'EVENT_SEQUENCE_GAP';
@@ -490,9 +508,12 @@ export function createIssueDetectionService({ file, evaluate = createProvider(),
 
     for (const item of result.changed) emit({ type: 'assessment', ...item });
     const priority = new Map(result.ready.map((assessment, index) => [assessment.id, index]));
+    // An empty queue can accept the already ordered batch directly. Searching
+    // every growing prefix for an insertion point would be quadratic at restart.
+    const queueWasEmpty = pendingIds.length === 0;
     for (const assessment of result.ready) {
       if (queuedIds.has(assessment.id) || inFlightIds.has(assessment.id)) continue;
-      const index = pendingIds.findIndex((id) => priority.has(id)
+      const index = queueWasEmpty ? -1 : pendingIds.findIndex((id) => priority.has(id)
         && priority.get(assessment.id) < priority.get(id));
       if (index === -1) pendingIds.push(assessment.id);
       else pendingIds.splice(index, 0, assessment.id);
