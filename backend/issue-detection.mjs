@@ -261,7 +261,11 @@ async function evaluateWithProvider(provider, input) {
       format: ollamaAssessmentSchema(input),
       keep_alive: process.env.CODEPULSE_OLLAMA_KEEP_ALIVE?.trim() || '5m',
       think: false,
-      options: { temperature: 0, num_predict: maxTokens },
+      options: {
+        temperature: 0,
+        num_predict: maxTokens,
+        num_ctx: integerSetting('CODEPULSE_OLLAMA_CONTEXT_TOKENS', 8_192, 2_048, 32_768),
+      },
     }
     : {
       model: provider.model,

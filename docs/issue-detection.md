@@ -18,6 +18,7 @@ The backend does not download models or start either inference server. The selec
 - `CODEPULSE_OLLAMA_ENDPOINT`: Ollama chat endpoint; defaults to the local API above or the WSL host gateway when running under WSL2.
 - `CODEPULSE_OLLAMA_MODEL`: Ollama model name; defaults to `qwen3:4b`.
 - `CODEPULSE_OLLAMA_KEEP_ALIVE`: how long Ollama keeps the model in memory; defaults to `5m` to avoid reloading between nearby assessments.
+- `CODEPULSE_OLLAMA_CONTEXT_TOKENS`: explicit context window, default 8,192 tokens, clamped to 2,048-32,768. Use 4,096 for short assessments on memory-constrained GPUs. The request must fit the chosen context window; increase it only when prompt size and available memory justify the cost. This controls Ollama KV-cache allocation rather than relying on a server-wide default that may exhaust GPU memory.
 - `CODEPULSE_AI_TIMEOUT_MS`: per-provider timeout; defaults to 60 seconds and is capped at 180 seconds.
 - `CODEPULSE_AI_MAX_TOKENS`: response token limit; defaults to 512 and is capped at 1,024.
 
