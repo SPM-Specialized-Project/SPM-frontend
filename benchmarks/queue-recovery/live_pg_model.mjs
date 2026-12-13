@@ -104,7 +104,7 @@ const result={trial,model:process.env.CODEPULSE_OLLAMA_MODEL,postgres_version:(a
   accepted_evidence_references:references.length,all_accepted_references_verified:verified,
   label_matches:rows.filter(r=>r.exact_label_match).length,accept_all_ms:acceptMs,end_to_end_ms:endToEnd,
   model_warmup_ms:warmupMs,warmup_eval_count:warmResult.eval_count,
-  cases:rows,calls,scope:'Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation.'};
+  cases:rows,calls,scope:`Default application provider over real local Ollama HTTP; real PostgreSQL repositories; ${cases.length} synthetic fixtures with outputs from actual Python execution, each delivered twice. The separate warmup request and seed are excluded; actual provider durations include any model/context reload. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation.`};
 fs.writeFileSync(outputFile,JSON.stringify(result,null,2));
 console.log(JSON.stringify({...result,calls:undefined,cases:undefined},null,2));
 await closeDatabase();
