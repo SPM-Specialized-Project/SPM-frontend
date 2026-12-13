@@ -1,0 +1,642 @@
+{
+  "review_date": "2026-12-13",
+  "postgres_recovery": {
+    "protocol": "One excluded warmup pair then five serial fresh-process pairs with alternating order. Product PostgreSQL repositories, same dedicated database and deterministic seed. Timing includes service initialization and committed transactions; seed/import/startup/state-hash verification are excluded.",
+    "baseline_commit": "0cbe3904f2191207c1e726e7f3d46d499407dd24",
+    "optimized_commit": "1ea182d0e079a0e0cb0999f9d2cd2dcaca34e881",
+    "input_sha256": "0cc2b02eb53faf8be983f51c3c9df65c6985389041ef789ef585fa96d1c7bc9d",
+    "scope": "5,000-event / one-workspace recovery on PostgreSQL. Injected blocked evaluator is not measured; live-model trials are reported separately.",
+    "warmup": {
+      "baseline": {
+        "elapsed_ms": 5696.614299999999,
+        "cpu_ms": 5203,
+        "assessments": 5000,
+        "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+        "pending": 5000,
+        "sequence_gaps": 0,
+        "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+        "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+      },
+      "optimized": {
+        "elapsed_ms": 2163.3503,
+        "cpu_ms": 1734,
+        "assessments": 5000,
+        "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+        "pending": 5000,
+        "sequence_gaps": 0,
+        "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+        "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+      }
+    },
+    "pairs": [
+      {
+        "baseline": {
+          "elapsed_ms": 6077.4265,
+          "cpu_ms": 5610,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        },
+        "optimized": {
+          "elapsed_ms": 1928.4144,
+          "cpu_ms": 1672,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        }
+      },
+      {
+        "optimized": {
+          "elapsed_ms": 2283.2403999999997,
+          "cpu_ms": 1860,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        },
+        "baseline": {
+          "elapsed_ms": 5939.3765,
+          "cpu_ms": 5000,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        }
+      },
+      {
+        "baseline": {
+          "elapsed_ms": 5809.4381,
+          "cpu_ms": 4844,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        },
+        "optimized": {
+          "elapsed_ms": 2468.1794,
+          "cpu_ms": 1813,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        }
+      },
+      {
+        "optimized": {
+          "elapsed_ms": 2066.3932999999997,
+          "cpu_ms": 1579,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        },
+        "baseline": {
+          "elapsed_ms": 5578.2961000000005,
+          "cpu_ms": 5141,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        }
+      },
+      {
+        "baseline": {
+          "elapsed_ms": 6041.2297,
+          "cpu_ms": 5750,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        },
+        "optimized": {
+          "elapsed_ms": 2455.7913000000003,
+          "cpu_ms": 1468,
+          "assessments": 5000,
+          "scope": "Real PostgreSQL repositories, service.initialize() including committed transactions; no model work. Seeding/imports/process startup excluded.",
+          "pending": 5000,
+          "sequence_gaps": 0,
+          "final_state_sha256": "2420440f3e862d7681d967a0de1b5d5a5fd1e5080d0aeffb86a7f368bff98d97",
+          "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)"
+        }
+      }
+    ],
+    "summary": {
+      "baseline_median_ms": 5939.3765,
+      "optimized_median_ms": 2283.2403999999997,
+      "time_reduction_percent": 61.55757426726527,
+      "baseline_range_ms": [
+        5578.2961000000005,
+        6077.4265
+      ],
+      "optimized_range_ms": [
+        1928.4144,
+        2468.1794
+      ],
+      "baseline_cpu_median_ms": 5141,
+      "optimized_cpu_median_ms": 1672
+    }
+  },
+  "postgres_qwen_integration": {
+    "optimized_commit": "1ea182d0e079a0e0cb0999f9d2cd2dcaca34e881",
+    "model_id": "qwen3:4b",
+    "model_digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+    "context_tokens": 4096,
+    "temperature": 0,
+    "max_output_tokens": 512,
+    "source_sha256_lf": "53a1b7f715cf237fcc75620e0ef9ed731fa874412bd1f27034ad7b6ba3dc0f3c",
+    "protocol": "Three trials of the same four synthetic fixtures, each delivered twice concurrently. Actual Python execution supplies runner results. Default application provider calls actual Qwen3 via local Ollama HTTP and persists assessments/evidence through PostgreSQL. Seed, imports and explicit model warmup excluded from service timing.",
+    "limits": [
+      "Four fixture identities repeated across three trials; not 12 independent accuracy examples.",
+      "Recorded label matches describe only these fixtures, not model quality on the independent D-06 evaluation set.",
+      "This is a local service-level integration benchmark, not an HTTP application load test or production latency SLA."
+    ],
+    "trials": [
+      {
+        "trial": 1,
+        "model": "qwen3:4b",
+        "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "deliveries": 8,
+        "unique_events": 4,
+        "assessment_records": 4,
+        "duplicate_assessments": 0,
+        "actual_model_http_calls": 4,
+        "failed_assessments": 0,
+        "accepted_evidence_references": 3,
+        "all_accepted_references_verified": true,
+        "label_matches": 3,
+        "accept_all_ms": 684.6354999999994,
+        "end_to_end_ms": 21232.2569,
+        "model_warmup_ms": 6892.5081,
+        "warmup_eval_count": 9,
+        "cases": [
+          {
+            "fixture": "empty-first",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "singleton",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "recursive",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": "INFINITE_RECURSION",
+            "predicted_issue_types": [],
+            "exact_label_match": false
+          },
+          {
+            "fixture": "correct",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": null,
+            "predicted_issue_types": [],
+            "exact_label_match": true
+          }
+        ],
+        "calls": [
+          {
+            "event_id": "live-event-1",
+            "http_status": 200,
+            "elapsed_ms": 9504.168299999998,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 700,
+            "eval_count": 170,
+            "load_duration_ns": 5799381900,
+            "prompt_eval_duration_ns": 540522000,
+            "eval_duration_ns": 3138822000,
+            "total_duration_ns": 9498976400,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào rỗng, dẫn đến lỗi IndexError khi truy cập phần tử đầu tiên của danh sách trống\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-1\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-1\",\n          \"testCaseId\": \"case-empty-first\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-2",
+            "http_status": 200,
+            "elapsed_ms": 3704.448099999998,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 698,
+            "eval_count": 175,
+            "load_duration_ns": 12249100,
+            "prompt_eval_duration_ns": 217868000,
+            "eval_duration_ns": 3411181000,
+            "total_duration_ns": 3701085900,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào có một phần tử, dẫn đến lỗi truy cập ngoài phạm vi danh sách khi cố gắng truy cập phần tử thứ 2\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-2\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-2\",\n          \"testCaseId\": \"case-singleton\",\n          \"status\": \"RUNTIME_ERROR\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-3",
+            "http_status": 200,
+            "elapsed_ms": 3169.7229000000007,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 763,
+            "eval_count": 155,
+            "load_duration_ns": 15387200,
+            "prompt_eval_duration_ns": 238414000,
+            "eval_duration_ns": 2862212000,
+            "total_duration_ns": 3166639700,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"Hàm đệ quy không có trường hợp cơ sở, dẫn đến vòng lặp vô hạn trong stack\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-3\",\n          \"lineStart\": 2,\n          \"lineEnd\": 1,\n          \"excerpt\": \"    return f(n)\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-3\",\n          \"testCaseId\": \"case-recursive\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-4",
+            "http_status": 200,
+            "elapsed_ms": 3391.0175000000017,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 634,
+            "eval_count": 170,
+            "load_duration_ns": 9584900,
+            "prompt_eval_duration_ns": 185649000,
+            "eval_duration_ns": 3135976000,
+            "total_duration_ns": 3386425100,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"The code uses recursion implicitly through the map function, but the problem requires a non-recursive solution. However, the code does not actually use recursion in the sense of a recursive function call cycle. The map function is a built-in iterator that does not cause recursion. The problem's description of 'correct' output for the provided input suggests no infinite recursion occurred.\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-4\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"print(sum(map(int, input().split())))\\n\"\n        }\n      ]\n    }\n  ]\n}"
+          }
+        ],
+        "scope": "Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation."
+      },
+      {
+        "trial": 2,
+        "model": "qwen3:4b",
+        "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "deliveries": 8,
+        "unique_events": 4,
+        "assessment_records": 4,
+        "duplicate_assessments": 0,
+        "actual_model_http_calls": 4,
+        "failed_assessments": 0,
+        "accepted_evidence_references": 3,
+        "all_accepted_references_verified": true,
+        "label_matches": 3,
+        "accept_all_ms": 948.1803,
+        "end_to_end_ms": 23829.482,
+        "model_warmup_ms": 8460.217100000002,
+        "warmup_eval_count": 9,
+        "cases": [
+          {
+            "fixture": "empty-first",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "singleton",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "recursive",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": "INFINITE_RECURSION",
+            "predicted_issue_types": [],
+            "exact_label_match": false
+          },
+          {
+            "fixture": "correct",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": null,
+            "predicted_issue_types": [],
+            "exact_label_match": true
+          }
+        ],
+        "calls": [
+          {
+            "event_id": "live-event-1",
+            "http_status": 200,
+            "elapsed_ms": 11459.5373,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 700,
+            "eval_count": 170,
+            "load_duration_ns": 7690045200,
+            "prompt_eval_duration_ns": 571643000,
+            "eval_duration_ns": 3163969000,
+            "total_duration_ns": 11450907600,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào rỗng, dẫn đến lỗi IndexError khi truy cập phần tử đầu tiên của danh sách trống\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-1\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-1\",\n          \"testCaseId\": \"case-empty-first\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-3",
+            "http_status": 200,
+            "elapsed_ms": 3208.407800000001,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 763,
+            "eval_count": 155,
+            "load_duration_ns": 22829400,
+            "prompt_eval_duration_ns": 239766000,
+            "eval_duration_ns": 2873313000,
+            "total_duration_ns": 3202879400,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"Hàm đệ quy không có trường hợp cơ sở, dẫn đến vòng lặp vô hạn trong stack\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-3\",\n          \"lineStart\": 2,\n          \"lineEnd\": 1,\n          \"excerpt\": \"    return f(n)\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-3\",\n          \"testCaseId\": \"case-recursive\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-2",
+            "http_status": 200,
+            "elapsed_ms": 3528.194199999998,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 698,
+            "eval_count": 175,
+            "load_duration_ns": 15590400,
+            "prompt_eval_duration_ns": 223112000,
+            "eval_duration_ns": 3227001000,
+            "total_duration_ns": 3522110300,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào có một phần tử, dẫn đến lỗi truy cập ngoài phạm vi danh sách khi cố gắng truy cập phần tử thứ 2\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-2\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-2\",\n          \"testCaseId\": \"case-singleton\",\n          \"status\": \"RUNTIME_ERROR\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-4",
+            "http_status": 200,
+            "elapsed_ms": 3413.142899999999,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 634,
+            "eval_count": 170,
+            "load_duration_ns": 20255700,
+            "prompt_eval_duration_ns": 185216000,
+            "eval_duration_ns": 3154078000,
+            "total_duration_ns": 3408789600,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"The code uses recursion implicitly through the map function, but the problem requires a non-recursive solution. However, the code does not actually use recursion in the sense of a recursive function call cycle. The map function is a built-in iterator that does not cause recursion. The problem's description of 'correct' output for the provided input suggests no infinite recursion occurred.\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-4\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"print(sum(map(int, input().split())))\\n\"\n        }\n      ]\n    }\n  ]\n}"
+          }
+        ],
+        "scope": "Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation."
+      },
+      {
+        "trial": 3,
+        "model": "qwen3:4b",
+        "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+        "deliveries": 8,
+        "unique_events": 4,
+        "assessment_records": 4,
+        "duplicate_assessments": 0,
+        "actual_model_http_calls": 4,
+        "failed_assessments": 0,
+        "accepted_evidence_references": 3,
+        "all_accepted_references_verified": true,
+        "label_matches": 3,
+        "accept_all_ms": 1074.1152000000002,
+        "end_to_end_ms": 24129.6779,
+        "model_warmup_ms": 8260.288,
+        "warmup_eval_count": 9,
+        "cases": [
+          {
+            "fixture": "empty-first",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "singleton",
+            "state": "EVALUATED",
+            "result_code": null,
+            "reference_issue_type": "BOUNDARY_FAILURE",
+            "predicted_issue_types": [
+              "BOUNDARY_FAILURE"
+            ],
+            "exact_label_match": true
+          },
+          {
+            "fixture": "recursive",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": "INFINITE_RECURSION",
+            "predicted_issue_types": [],
+            "exact_label_match": false
+          },
+          {
+            "fixture": "correct",
+            "state": "INSUFFICIENT_EVIDENCE",
+            "result_code": "NO_VERIFIABLE_TAXONOMY_MATCH",
+            "reference_issue_type": null,
+            "predicted_issue_types": [],
+            "exact_label_match": true
+          }
+        ],
+        "calls": [
+          {
+            "event_id": "live-event-1",
+            "http_status": 200,
+            "elapsed_ms": 11714.1739,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 700,
+            "eval_count": 170,
+            "load_duration_ns": 7854265700,
+            "prompt_eval_duration_ns": 565960000,
+            "eval_duration_ns": 3270222000,
+            "total_duration_ns": 11704837600,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào rỗng, dẫn đến lỗi IndexError khi truy cập phần tử đầu tiên của danh sách trống\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-1\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-1\",\n          \"testCaseId\": \"case-empty-first\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-2",
+            "http_status": 200,
+            "elapsed_ms": 3527.480200000002,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 698,
+            "eval_count": 175,
+            "load_duration_ns": 23806400,
+            "prompt_eval_duration_ns": 216201000,
+            "eval_duration_ns": 3215112000,
+            "total_duration_ns": 3521913100,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào có một phần tử, dẫn đến lỗi truy cập ngoài phạm vi danh sách khi cố gắng truy cập phần tử thứ 2\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-2\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-2\",\n          \"testCaseId\": \"case-singleton\",\n          \"status\": \"RUNTIME_ERROR\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-3",
+            "http_status": 200,
+            "elapsed_ms": 3181.292999999998,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 763,
+            "eval_count": 155,
+            "load_duration_ns": 18893800,
+            "prompt_eval_duration_ns": 240106000,
+            "eval_duration_ns": 2866171000,
+            "total_duration_ns": 3176361300,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"Hàm đệ quy không có trường hợp cơ sở, dẫn đến vòng lặp vô hạn trong stack\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-3\",\n          \"lineStart\": 2,\n          \"lineEnd\": 1,\n          \"excerpt\": \"    return f(n)\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-3\",\n          \"testCaseId\": \"case-recursive\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+          },
+          {
+            "event_id": "live-event-4",
+            "http_status": 200,
+            "elapsed_ms": 3517.071100000001,
+            "model": "qwen3:4b",
+            "error": null,
+            "prompt_eval_count": 634,
+            "eval_count": 170,
+            "load_duration_ns": 18672900,
+            "prompt_eval_duration_ns": 184640000,
+            "eval_duration_ns": 3240677000,
+            "total_duration_ns": 3511923800,
+            "done_reason": "stop",
+            "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"INFINITE_RECURSION\",\n      \"rationale\": \"The code uses recursion implicitly through the map function, but the problem requires a non-recursive solution. However, the code does not actually use recursion in the sense of a recursive function call cycle. The map function is a built-in iterator that does not cause recursion. The problem's description of 'correct' output for the provided input suggests no infinite recursion occurred.\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-4\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"print(sum(map(int, input().split())))\\n\"\n        }\n      ]\n    }\n  ]\n}"
+          }
+        ],
+        "scope": "Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation."
+      }
+    ],
+    "summary": {
+      "trials": 3,
+      "fixture_identities": 4,
+      "deliveries": 24,
+      "assessment_records": 12,
+      "actual_model_http_calls": 12,
+      "duplicate_assessments": 0,
+      "failed_assessments": 0,
+      "accepted_evidence_references": 9,
+      "all_accepted_references_verified": true,
+      "label_matches_by_trial": [
+        3,
+        3,
+        3
+      ],
+      "median_accept_all_ms": 948.1803,
+      "median_end_to_end_ms": 23829.482,
+      "median_model_http_call_ms": 3522.2756500000014,
+      "total_generated_tokens": 2010
+    },
+    "timing_clarification": "Separate warmup request uses 2048 context tokens; real application calls use 4096. All actual provider call durations include any model/context reload, as shown in load_duration_ns. Only the separate warmup request and seed stage are excluded."
+  },
+  "initial_unbounded_context_failure": {
+    "trial": 0,
+    "model": "qwen3:4b",
+    "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "deliveries": 2,
+    "unique_events": 1,
+    "assessment_records": 1,
+    "duplicate_assessments": 0,
+    "actual_model_http_calls": 1,
+    "failed_assessments": 1,
+    "accepted_evidence_references": 0,
+    "all_accepted_references_verified": true,
+    "label_matches": 0,
+    "accept_all_ms": 246.90840000000026,
+    "end_to_end_ms": 10137.200600000002,
+    "model_warmup_ms": 7666.446,
+    "warmup_eval_count": 9,
+    "cases": [
+      {
+        "fixture": "empty-first",
+        "state": "FAILED",
+        "result_code": "AI_PROVIDER_HTTP_ERROR",
+        "reference_issue_type": "BOUNDARY_FAILURE",
+        "predicted_issue_types": [],
+        "exact_label_match": false
+      }
+    ],
+    "calls": [
+      {
+        "event_id": "live-event-1",
+        "http_status": 500,
+        "elapsed_ms": 9648.441899999998,
+        "error": "llama-server reported out-of-memory during startup: cudaMalloc failed: out of memory\nggml_backend_buft_alloc_buffer_n_default: failed to allocate CUDA0 buffer of size 1925185536\nllama_init_from_model: failed to initialize the context: failed to allocate buffer for kv cache"
+      }
+    ],
+    "scope": "Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation."
+  },
+  "source_change": "Context allocation fix is commit 1ea182d; the initial failure is retained rather than counted as a successful trial.",
+  "default_8192_context_smoke": {
+    "trial": 0,
+    "model": "qwen3:4b",
+    "postgres_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "deliveries": 2,
+    "unique_events": 1,
+    "assessment_records": 1,
+    "duplicate_assessments": 0,
+    "actual_model_http_calls": 1,
+    "failed_assessments": 0,
+    "accepted_evidence_references": 1,
+    "all_accepted_references_verified": true,
+    "label_matches": 1,
+    "accept_all_ms": 333.65170000000035,
+    "end_to_end_ms": 12828.0369,
+    "model_warmup_ms": 8692.6425,
+    "warmup_eval_count": 9,
+    "cases": [
+      {
+        "fixture": "empty-first",
+        "state": "EVALUATED",
+        "result_code": null,
+        "reference_issue_type": "BOUNDARY_FAILURE",
+        "predicted_issue_types": [
+          "BOUNDARY_FAILURE"
+        ],
+        "exact_label_match": true
+      }
+    ],
+    "calls": [
+      {
+        "event_id": "live-event-1",
+        "http_status": 200,
+        "elapsed_ms": 12140.0845,
+        "model": "qwen3:4b",
+        "error": null,
+        "prompt_eval_count": 700,
+        "eval_count": 170,
+        "load_duration_ns": 8394706800,
+        "prompt_eval_duration_ns": 539204000,
+        "eval_duration_ns": 3178289000,
+        "total_duration_ns": 12132559100,
+        "done_reason": "stop",
+        "raw_content": "{\n  \"findings\": [\n    {\n      \"problemTypeId\": \"BOUNDARY_FAILURE\",\n      \"rationale\": \"Mã nguồn không xử lý trường hợp đầu vào rỗng, dẫn đến lỗi IndexError khi truy cập phần tử đầu tiên của danh sách trống\",\n      \"evidence\": [\n        {\n          \"kind\": \"CODE\",\n          \"snapshotId\": \"live-snapshot-1\",\n          \"lineStart\": 1,\n          \"lineEnd\": 1,\n          \"excerpt\": \"values = list(map(int, input().split()))\"\n        },\n        {\n          \"kind\": \"TEST\",\n          \"executionId\": \"live-execution-1\",\n          \"testCaseId\": \"case-empty-first\",\n          \"status\": \"WRONG_ANSWER\"\n        }\n      ]\n    }\n  ]\n}"
+      }
+    ],
+    "scope": "Default application provider over real local Ollama HTTP; real PostgreSQL repositories; four synthetic fixtures with outputs from actual Python execution, each delivered twice. Warm model loading and seed excluded. This is a smoke/evidence benchmark, not production load or independent accuracy evaluation."
+  },
+  "environment_note": "The Windows host had limited free disk space during capture. CPU medians and every trial range are retained alongside elapsed time; treat results as local measurements, not a production SLA.",
+  "scope": "Local PostgreSQL 16 and Qwen3:4B integration/recovery evidence. Synthetic fixtures; no production load, independent model-accuracy or business-impact claim."
+}
