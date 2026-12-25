@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 const backendDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function startBackend(t) {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-submission-'));
+  await seedCurrentTerms(dataDirectory);
   const server = spawn(process.execPath, ['server.mjs'], {
     cwd: backendDirectory,
     env: { ...process.env, BACKEND_PORT: '0', BACKEND_DATA_DIRECTORY: dataDirectory },

@@ -7,12 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 const serverFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs');
 const studentKey = (email) => createHash('sha256').update(email).digest('hex');
 
 test('publishes immutable versions and commits student submissions to Gitea branches', async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-version-test-'));
+  await seedCurrentTerms(dataDirectory);
   const giteaRequests = [];
   const gitFiles = new Map();
   const gitFileShas = new Map();

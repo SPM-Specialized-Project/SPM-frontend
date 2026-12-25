@@ -6,9 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 async function fixture(t, env = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'scrum71-api-'));
+  await seedCurrentTerms(directory);
   const assignment = { id: 'problem-1', classroomId: 'class-1', status: 'PUBLISHED', runtime: 'PYTHON',
     title: 'Echo', cpuTimeLimitMs: 300, memoryLimitMb: 128, comparator: {},
     testCases: [{ id: 'public', input: 'Hello', expectedOutput: 'Hello', hidden: false },
