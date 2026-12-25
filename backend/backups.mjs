@@ -1,10 +1,8 @@
+import { readArtifact, writeArtifact } from './repositories/artifacts.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
-import path from 'node:path';
+import { readRecords, repository, repositoryFor, unitOfWork, fixtureMode } from './repositories/index.mjs';
 import {
   BACKUPS_FILE,
-  BACKUPS_DIRECTORY,
-  DATA_DIRECTORY,
   MEMBERSHIPS_FILE,
   CLASSROOMS_FILE,
   TERMS_FILE,
@@ -23,23 +21,14 @@ import {
 import { recordAuditLog } from './admin-operations.mjs';
 
 let backupsQueue = Promise.resolve();
+const schedule = (operation) => fixtureMode ? backupsQueue.then(operation) : operation();
 
-async function readJsonSafe(filePath, defaultValue = []) {
-  try {
-    const raw = await readFile(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : defaultValue;
-  } catch {
-    return defaultValue;
-  }
-}
 
 export async function getBackups() {
-  return readJsonSafe(BACKUPS_FILE, []);
+  return readRecords(BACKUPS_FILE, []);
 }
 
-export async function createSemesterBackup({ actorEmail, termId = 'term-2026-1' } = {}) {
-  await mkdir(BACKUPS_DIRECTORY, { recursive: true });
+async function createSemesterBackupTransaction({ actorEmail, termId = 'term-2026-1' } = {}) {
 
   const [
     classrooms,
@@ -57,20 +46,20 @@ export async function createSemesterBackup({ actorEmail, termId = 'term-2026-1' 
     alerts,
     activities,
   ] = await Promise.all([
-    readJsonSafe(CLASSROOMS_FILE, []),
-    readJsonSafe(TERMS_FILE, []),
-    readJsonSafe(MEMBERSHIPS_FILE, []),
-    readJsonSafe(ASSIGNMENTS_FILE, []),
-    readJsonSafe(ASSIGNMENT_VERSIONS_FILE, []),
-    readJsonSafe(LABS_FILE, []),
-    readJsonSafe(WORKSPACES_FILE, []),
-    readJsonSafe(SUBMISSIONS_FILE, []),
-    readJsonSafe(CODEPULSE_SUBMISSIONS_FILE, []),
-    readJsonSafe(SNAPSHOTS_FILE, []),
-    readJsonSafe(EXECUTIONS_FILE, []),
-    readJsonSafe(JUDGMENTS_FILE, []),
-    readJsonSafe(ALERTS_FILE, []),
-    readJsonSafe(CODEPULSE_ACTIVITIES_FILE, []),
+    readRecords(CLASSROOMS_FILE, []),
+    readRecords(TERMS_FILE, []),
+    readRecords(MEMBERSHIPS_FILE, []),
+    readRecords(ASSIGNMENTS_FILE, []),
+    readRecords(ASSIGNMENT_VERSIONS_FILE, []),
+    readRecords(LABS_FILE, []),
+    readRecords(WORKSPACES_FILE, []),
+    readRecords(SUBMISSIONS_FILE, []),
+    readRecords(CODEPULSE_SUBMISSIONS_FILE, []),
+    readRecords(SNAPSHOTS_FILE, []),
+    readRecords(EXECUTIONS_FILE, []),
+    readRecords(JUDGMENTS_FILE, []),
+    readRecords(ALERTS_FILE, []),
+    readRecords(CODEPULSE_ACTIVITIES_FILE, []),
   ]);
 
   if (!terms.some((term) => term.id === termId)) {
@@ -160,17 +149,15 @@ export async function createSemesterBackup({ actorEmail, termId = 'term-2026-1' 
   const hash = createHash('sha256').update(backupString, 'utf8').digest('hex');
   const backupId = `backup-${Date.now()}-${randomUUID().slice(0, 6)}`;
   const filename = `${backupId}.json`;
-  const filePath = path.join(BACKUPS_DIRECTORY, filename);
 
-  await writeFile(filePath, backupString, 'utf8');
-  const fileStat = await stat(filePath);
+  const artifactSize = await writeArtifact(filename, backupString);
 
   const backupRecord = {
     id: backupId,
     filename,
     termId,
     createdAt: backupData.metadata.createdAt,
-    sizeBytes: fileStat.size,
+    sizeBytes: artifactSize,
     sha256Hash: hash,
     status: 'VERIFIED',
     recordCounts: {
@@ -189,12 +176,12 @@ export async function createSemesterBackup({ actorEmail, termId = 'term-2026-1' 
     },
   };
 
-  const promise = backupsQueue.then(async () => {
-    const list = await readJsonSafe(BACKUPS_FILE, []);
+  const promise = schedule(() => unitOfWork(async () => {
+    const list = await readRecords(BACKUPS_FILE, []);
     list.unshift(backupRecord);
-    await writeFile(BACKUPS_FILE, JSON.stringify(list, null, 2), 'utf8');
+    await repository('backups').write(list);
     return backupRecord;
-  });
+  }));
 
   backupsQueue = promise.catch(() => {});
   const saved = await promise;
@@ -219,7 +206,6 @@ export async function verifyBackupDisasterRecovery(backupId, actorEmail = 'admin
   }
 
   const startTime = Date.now();
-  const filePath = path.join(BACKUPS_DIRECTORY, backup.filename);
 
   let verifiedChecksum = false;
   let recomputedHash = '';
@@ -228,7 +214,7 @@ export async function verifyBackupDisasterRecovery(backupId, actorEmail = 'admin
   const checks = [];
   let raw;
   try {
-    raw = await readFile(filePath, 'utf8');
+    raw = await readArtifact(backup.filename);
     recomputedHash = createHash('sha256').update(raw, 'utf8').digest('hex');
     verifiedChecksum = recomputedHash === backup.sha256Hash;
   } catch {
@@ -294,15 +280,15 @@ export async function verifyBackupDisasterRecovery(backupId, actorEmail = 'admin
   };
 
   // D-03: Persist updated verification status in codepulse-backups.json
-  const updatePromise = backupsQueue.then(async () => {
-    const list = await readJsonSafe(BACKUPS_FILE, []);
+  const updatePromise = schedule(() => unitOfWork(async () => {
+    const list = await readRecords(BACKUPS_FILE, []);
     const target = list.find((item) => item.id === backupId);
     if (target) {
       target.status = isVerified ? 'VERIFIED' : 'FAILED';
       target.lastVerifiedAt = result.checkedAt;
-      await writeFile(BACKUPS_FILE, JSON.stringify(list, null, 2), 'utf8');
+      await repository('backups').write(list);
     }
-  });
+  }));
   backupsQueue = updatePromise.catch(() => {});
   await updatePromise;
 
@@ -337,8 +323,7 @@ export async function restoreSemesterBackup(backupId, actorEmail = 'admin@gmail.
     });
   }
 
-  const filePath = path.join(BACKUPS_DIRECTORY, backup.filename);
-  const raw = await readFile(filePath, 'utf8');
+  const raw = await readArtifact(backup.filename);
   const data = JSON.parse(raw);
   const {
     terms = [],
@@ -357,32 +342,32 @@ export async function restoreSemesterBackup(backupId, actorEmail = 'admin@gmail.
     activities = [],
   } = data.tables || {};
 
-  const upsertFile = async (filePath, newRecords) => {
+  const upsertRecords = async (filePath, newRecords) => {
     if (!newRecords || newRecords.length === 0) return;
-    const existing = await readJsonSafe(filePath, []);
+    const existing = await readRecords(filePath, []);
     const idMap = new Map(existing.map((item) => [item.id, item]));
     for (const rec of newRecords) {
       if (rec && rec.id) idMap.set(rec.id, rec);
     }
-    await writeFile(filePath, JSON.stringify([...idMap.values()], null, 2), 'utf8');
+    await repositoryFor(filePath).write([...idMap.values()]);
   };
 
-  await Promise.all([
-    upsertFile(TERMS_FILE, terms),
-    upsertFile(CLASSROOMS_FILE, classrooms),
-    upsertFile(MEMBERSHIPS_FILE, memberships),
-    upsertFile(ASSIGNMENTS_FILE, assignments),
-    upsertFile(ASSIGNMENT_VERSIONS_FILE, assignmentVersions),
-    upsertFile(LABS_FILE, labs),
-    upsertFile(WORKSPACES_FILE, workspaces),
-    upsertFile(SUBMISSIONS_FILE, submissions),
-    upsertFile(CODEPULSE_SUBMISSIONS_FILE, codepulseSubmissions),
-    upsertFile(SNAPSHOTS_FILE, snapshots),
-    upsertFile(EXECUTIONS_FILE, executions),
-    upsertFile(JUDGMENTS_FILE, judgments),
-    upsertFile(ALERTS_FILE, alerts),
-    upsertFile(CODEPULSE_ACTIVITIES_FILE, activities),
-  ]);
+  await unitOfWork(async () => {
+    await upsertRecords(TERMS_FILE, terms);
+    await upsertRecords(CLASSROOMS_FILE, classrooms);
+    await upsertRecords(MEMBERSHIPS_FILE, memberships);
+    await upsertRecords(ASSIGNMENTS_FILE, assignments);
+    await upsertRecords(ASSIGNMENT_VERSIONS_FILE, assignmentVersions);
+    await upsertRecords(LABS_FILE, labs);
+    await upsertRecords(WORKSPACES_FILE, workspaces);
+    await upsertRecords(SUBMISSIONS_FILE, submissions);
+    await upsertRecords(CODEPULSE_SUBMISSIONS_FILE, codepulseSubmissions);
+    await upsertRecords(SNAPSHOTS_FILE, snapshots);
+    await upsertRecords(EXECUTIONS_FILE, executions);
+    await upsertRecords(JUDGMENTS_FILE, judgments);
+    await upsertRecords(ALERTS_FILE, alerts);
+    await upsertRecords(CODEPULSE_ACTIVITIES_FILE, activities);
+  });
 
   await recordAuditLog({
     actor: actorEmail,
@@ -414,3 +399,5 @@ export async function restoreSemesterBackup(backupId, actorEmail = 'admin@gmail.
     },
   };
 }
+
+export const createSemesterBackup = (options) => unitOfWork(() => createSemesterBackupTransaction(options));

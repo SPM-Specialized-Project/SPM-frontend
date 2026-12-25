@@ -203,6 +203,7 @@ const normalizeEmail = (value) => String(value ?? '').trim().toLowerCase();
 
 const PROVISIONED_STUDENT_ACCOUNTS = [
   { id: 'student-account-1', name: 'Student User', email: 'student@gmail.com' },
+  { id: 'student-account-2', name: 'Student Two', email: 'student2@gmail.com' },
   ...Object.values(COURSE_CATALOG).flatMap((course) =>
     course.students.map((student, index) => ({
       id: `${course.id}-student-${index + 1}`,

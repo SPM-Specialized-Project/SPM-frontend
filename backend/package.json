@@ -6,9 +6,17 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
-    "test": "node --test --test-concurrency=1"
+    "test": "node --test --test-concurrency=1",
+    "db:migrate": "node database/migrate.mjs",
+    "db:import": "node database/import-json.mjs",
+    "db:seed:demo": "node database/seed-demo.mjs",
+    "db:check": "node database/check-ready.mjs",
+    "test:postgres": "node --test test/postgres.integration.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

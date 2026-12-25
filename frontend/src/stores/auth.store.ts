@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { clearRemoteDataStores } from '@/services/data-store';
+
 type AuthStore = {
   isAuthenticated: boolean;
   token: string | null;
@@ -26,6 +28,7 @@ export const useAuthStore = create<AuthStore>()(
         }
       },
       logout: () => {
+        clearRemoteDataStores();
         set(() => ({ token: null, isAuthenticated: false }));
       },
     }),

@@ -273,11 +273,35 @@ export function createGradingQueue({
   concurrency = 2,
   maxAttempts = 3,
   retryDelayMs = 25,
+  onCompleted = async () => {},
 }) {
   const pending = [];
   const queued = new Set();
   let active = 0;
   let initialized;
+  const pendingNotifications = new Set();
+  const inFlightNotifications = new Map();
+  const blockedNotifications = new Set();
+
+  const notifyCompleted = async (submissionId, judgment) => {
+    if (blockedNotifications.has(submissionId) || pendingNotifications.has(judgment.id)) return;
+    pendingNotifications.add(judgment.id);
+    inFlightNotifications.set(judgment.id, submissionId);
+    try {
+      const submission = (await readSubmissions()).find((record) => record.id === submissionId);
+      if (submission && !blockedNotifications.has(submissionId)) await onCompleted(submission, judgment);
+      pendingNotifications.delete(judgment.id);
+    } catch (error) {
+      console.error(`Unable to process completed grading result ${judgment.id}.`, error);
+      const retry = setTimeout(() => {
+        pendingNotifications.delete(judgment.id);
+        void notifyCompleted(submissionId, judgment);
+      }, 5000);
+      retry.unref?.();
+    } finally {
+      inFlightNotifications.delete(judgment.id);
+    }
+  };
 
   const updateSubmission = (submissionId, callback) => mutateSubmissions((records) => {
     const submission = records.find((record) => record.kind === 'CODE_SUBMISSION'
@@ -321,6 +345,7 @@ export function createGradingQueue({
         updatedAt: judgment.completedAt,
       });
     });
+    await notifyCompleted(job.submissionId, judgment);
     return true;
   };
 
@@ -393,6 +418,10 @@ export function createGradingQueue({
     }
     for (const job of await readJobs()) {
       if (job.state === 'QUEUED') queueId(job.id);
+      if (job.state === 'COMPLETED' && job.currentJudgmentId) {
+        const judgment = (await readJudgments()).find((item) => item.id === job.currentJudgmentId);
+        if (judgment?.status === GRADING_STATUS.COMPLETED) await notifyCompleted(job.submissionId, judgment);
+      }
     }
     dispatch();
   };
@@ -497,6 +526,7 @@ export function createGradingQueue({
           updatedAt: judgment.completedAt,
         });
       });
+      await notifyCompleted(job.submissionId, judgment);
     } catch (error) {
       const retryable = error?.retryable === true;
       Object.assign(judgment, {
@@ -664,8 +694,10 @@ export function createGradingQueue({
       await ready();
       const targets = new Set(submissionIds);
       if (targets.size === 0) return;
-      while ((await readJobs()).some((job) => targets.has(job.submissionId)
-        && ['QUEUED', 'RUNNING'].includes(job.state))) {
+      for (const id of targets) blockedNotifications.add(id);
+      while ([...inFlightNotifications.values()].some((id) => targets.has(id))
+        || (await readJobs()).some((job) => targets.has(job.submissionId)
+          && ['QUEUED', 'RUNNING'].includes(job.state))) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     },

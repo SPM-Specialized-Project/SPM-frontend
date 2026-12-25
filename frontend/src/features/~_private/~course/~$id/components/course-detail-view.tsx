@@ -18,6 +18,7 @@ type CourseDetailViewProps = {
   isManager: boolean;
   showManagerTabs: boolean;
   showTermsTab: boolean;
+  termsNavigationKey?: string;
   termsContent?: ReactNode;
   onBack: () => void;
   onRate: () => void;
@@ -34,6 +35,7 @@ export function CourseDetailView({
   isManager,
   showManagerTabs,
   showTermsTab,
+  termsNavigationKey,
   termsContent,
   onBack,
   onRate,
@@ -55,6 +57,10 @@ export function CourseDetailView({
   useEffect(() => {
     if (!showTermsTab) setActiveView('overview');
   }, [showTermsTab]);
+
+  useEffect(() => {
+    if (showTermsTab && termsNavigationKey) setActiveView('terms');
+  }, [showTermsTab, termsNavigationKey]);
 
   useEffect(() => {
     const container = contentContainerRef.current;

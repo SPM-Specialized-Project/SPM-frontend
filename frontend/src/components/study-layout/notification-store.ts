@@ -1,5 +1,6 @@
 import type { Notification } from './notification-types';
 
+/* Legacy notification objects, retained for reference:
 const initialNotifications: Notification[] = [
   { id: '1', title: 'Bài nộp mới', message: 'Bạn có một bài nộp mới trong khóa học Kỹ thuật phần mềm', timestamp: new Date(Date.now() - 1000 * 60 * 5), isRead: false, type: 'info' },
   { id: '2', title: 'Điểm mới', message: 'Bài nộp "Bài tập tuần 3" đã được chấm điểm: 9.5/10', timestamp: new Date(Date.now() - 1000 * 60 * 30), isRead: false, type: 'success' },
@@ -19,8 +20,9 @@ const generatedNotifications = Array.from({ length: 20 }, (_, index): Notificati
   isRead: Math.random() > 0.3,
   type: types[index % types.length],
 }));
+*/
 
-let notificationsStore: Notification[] = [...initialNotifications, ...generatedNotifications];
+let notificationsStore: Notification[] = [];
 const subscribers = new Set<(items: Notification[]) => void>();
 
 export const getNotificationsStore = () => notificationsStore;

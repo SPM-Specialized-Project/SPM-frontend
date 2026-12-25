@@ -1,24 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readRecords, repository, unitOfWork, fixtureMode } from './repositories/index.mjs';
 import {
   AUDIT_LOGS_FILE,
   TRACES_FILE,
   EXECUTIONS_FILE,
-  DATA_DIRECTORY,
 } from './config.mjs';
 
 let auditLogsQueue = Promise.resolve();
 let tracesQueue = Promise.resolve();
+const schedule = (queue, operation) => fixtureMode ? queue.then(operation) : operation();
 
-async function readJsonSafe(filePath, defaultValue = []) {
-  try {
-    const raw = await readFile(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : defaultValue;
-  } catch {
-    return defaultValue;
-  }
-}
 
 // ---------------- AUDIT LOGS ----------------
 
@@ -76,7 +67,7 @@ export function sanitizeAuditData(value, key = '') {
 }
 
 export async function getAuditLogs() {
-  const logs = await readJsonSafe(AUDIT_LOGS_FILE, []);
+  const logs = await readRecords(AUDIT_LOGS_FILE, []);
   if (logs.length === 0) {
     // Return initial seed audit logs so the table isn't completely empty
     return [
@@ -126,14 +117,13 @@ export function recordAuditLog({ actor, action, target, requestId, result, detai
     details: sanitizedDetails || '',
   };
 
-  const promise = auditLogsQueue.then(async () => {
-    await mkdir(DATA_DIRECTORY, { recursive: true });
-    const logs = await readJsonSafe(AUDIT_LOGS_FILE, []);
+  const promise = schedule(auditLogsQueue, () => unitOfWork(async () => {
+    const logs = await readRecords(AUDIT_LOGS_FILE, []);
     logs.unshift(entry);
     // Truly append-only: do not drop older logs (D-08)
-    await writeFile(AUDIT_LOGS_FILE, JSON.stringify(logs, null, 2), 'utf8');
+    await repository('auditLogs').write(logs);
     return entry;
-  });
+  }));
 
   auditLogsQueue = promise.catch(() => {});
   return promise;
@@ -142,13 +132,12 @@ export function recordAuditLog({ actor, action, target, requestId, result, detai
 // ---------------- REQUEST TRACES & REDACTION ----------------
 
 export async function getTraces() {
-  return readJsonSafe(TRACES_FILE, []);
+  return readRecords(TRACES_FILE, []);
 }
 
 export function recordTraceEvent(requestId, event) {
-  const promise = tracesQueue.then(async () => {
-    await mkdir(DATA_DIRECTORY, { recursive: true });
-    const traces = await readJsonSafe(TRACES_FILE, []);
+  const promise = schedule(tracesQueue, () => unitOfWork(async () => {
+    const traces = await readRecords(TRACES_FILE, []);
     let trace = traces.find((t) => t.requestId === requestId);
     if (!trace) {
       trace = {
@@ -164,9 +153,9 @@ export function recordTraceEvent(requestId, event) {
     }));
     // Keep max 100 traces
     const trimmed = traces.slice(0, 100);
-    await writeFile(TRACES_FILE, JSON.stringify(trimmed, null, 2), 'utf8');
+    await repository('traces').write(trimmed);
     return trace;
-  });
+  }));
 
   tracesQueue = promise.catch(() => {});
   return promise;
@@ -275,7 +264,7 @@ export async function getRequestTrace(requestId) {
 // ---------------- SYSTEM HEALTH & WORKER METRICS ----------------
 
 export async function getSystemOperationsHealth(queueStats = {}, aiQueueStats = null) {
-  const executions = await readJsonSafe(EXECUTIONS_FILE, []);
+  const executions = await readRecords(EXECUTIONS_FILE, []);
 
   // Compute latencies from executions
   const latencies = executions

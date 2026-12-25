@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 const serverFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs');
 
 test('SCRUM-91: lecturer assignment CRUD, verification, publish validation and visibility', async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-assignment-test-'));
+  await seedCurrentTerms(dataDirectory);
   const server = spawn(process.execPath, [serverFile], {
     env: { ...process.env, BACKEND_PORT: '0', BACKEND_DATA_DIRECTORY: dataDirectory },
     stdio: ['ignore', 'pipe', 'pipe'],

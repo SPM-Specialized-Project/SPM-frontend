@@ -1,0 +1,584 @@
+{
+  "captured_on": "2026-12-13",
+  "baseline_commit": "0cbe3904f2191207c1e726e7f3d46d499407dd24",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.13 (tags/v3.13.13:01104ce, Apr  7 2026, 19:25:48) [MSC v.1944 64 bit (AMD64)]",
+    "node": "v22.23.4"
+  },
+  "protocol": "Fresh child process per variant; serial execution; one warmup pair excluded; five pairs with alternating order; profiler disabled; medians of elapsed time within the measured stage, process startup excluded.",
+  "scope": "Queue: fixture-backed service initialization, injected blocked evaluator; includes local fixture reads/writes, no PostgreSQL or real LLM/network.",
+  "workloads": {
+    "1000-w1-dense": {
+      "summary": {
+        "trials": 5,
+        "baseline_median_ms": 253.5859,
+        "optimized_median_ms": 128.17869999999996,
+        "baseline_range_ms": [
+          242.3259,
+          285.7933
+        ],
+        "optimized_range_ms": [
+          111.28550000000001,
+          142.0201
+        ],
+        "median_time_reduction_percent": 49.453538229057706,
+        "median_speedup": 1.9783778428085173,
+        "paired_speedup_range": [
+          1.7855634519339163,
+          2.1775154894393247
+        ],
+        "baseline_cpu_median_ms": 251,
+        "optimized_cpu_median_ms": 94
+      },
+      "pairs": [
+        {
+          "baseline": {
+            "elapsed_ms": 242.3259,
+            "cpu_ms": 234,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 111.28550000000001,
+            "cpu_ms": 78,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 128.17869999999996,
+            "cpu_ms": 95,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 253.09260000000003,
+            "cpu_ms": 251,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 261.59520000000003,
+            "cpu_ms": 219,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 126.92980000000003,
+            "cpu_ms": 93,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 132.0802,
+            "cpu_ms": 94,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 285.7933,
+            "cpu_ms": 266,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 253.5859,
+            "cpu_ms": 281,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 142.0201,
+            "cpu_ms": 109,
+            "assessments": 1000,
+            "pending": 1000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "87c9a8cdeb415a778d982c9f5becb5ce28764771ac9f3b17e9e07b8f8c439fdc",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        }
+      ],
+      "full_state_equivalence_excluding_updatedAt": true,
+      "input_sha256": "368ac2cd54bfcb9eec1886f8a5834dcc6ab43db4f1d5d6f66e67a3326ad223fd"
+    },
+    "5000-w1-dense": {
+      "summary": {
+        "trials": 5,
+        "baseline_median_ms": 4351.9319000000005,
+        "optimized_median_ms": 300.7677,
+        "baseline_range_ms": [
+          4286.3045,
+          4500.3391
+        ],
+        "optimized_range_ms": [
+          281.03009999999995,
+          311.5343
+        ],
+        "median_time_reduction_percent": 93.08886933639748,
+        "median_speedup": 14.469412440232114,
+        "paired_speedup_range": [
+          14.31326309682423,
+          15.275902474503624
+        ],
+        "baseline_cpu_median_ms": 4203,
+        "optimized_cpu_median_ms": 250
+      },
+      "pairs": [
+        {
+          "baseline": {
+            "elapsed_ms": 4500.3391,
+            "cpu_ms": 4203,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 311.5343,
+            "cpu_ms": 250,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 304.0489,
+            "cpu_ms": 250,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 4351.9319000000005,
+            "cpu_ms": 4141,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 4286.3045,
+            "cpu_ms": 4297,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 288.0538,
+            "cpu_ms": 234,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 300.7677,
+            "cpu_ms": 328,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 4416.8788,
+            "cpu_ms": 4406,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 4292.9884,
+            "cpu_ms": 4141,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 281.03009999999995,
+            "cpu_ms": 281,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "ed2216e62bad73c58c759a239e454c120b2234440805cc24e7935adc2accab79",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        }
+      ],
+      "full_state_equivalence_excluding_updatedAt": true,
+      "input_sha256": "0cc2b02eb53faf8be983f51c3c9df65c6985389041ef789ef585fa96d1c7bc9d"
+    },
+    "5000-w20-dense": {
+      "summary": {
+        "trials": 5,
+        "baseline_median_ms": 2315.7499,
+        "optimized_median_ms": 304.0947,
+        "baseline_range_ms": [
+          2155.5649000000003,
+          2387.0759
+        ],
+        "optimized_range_ms": [
+          287.4302,
+          367.4072
+        ],
+        "median_time_reduction_percent": 86.86841355363978,
+        "median_speedup": 7.615226112128886,
+        "paired_speedup_range": [
+          6.497085250370706,
+          8.056738296810842
+        ],
+        "baseline_cpu_median_ms": 2345,
+        "optimized_cpu_median_ms": 391
+      },
+      "pairs": [
+        {
+          "baseline": {
+            "elapsed_ms": 2315.7499,
+            "cpu_ms": 2344,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 287.4302,
+            "cpu_ms": 391,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 303.8986,
+            "cpu_ms": 343,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 2155.5649000000003,
+            "cpu_ms": 2157,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 2249.4406,
+            "cpu_ms": 2345,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 306.8582,
+            "cpu_ms": 343,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 304.0947,
+            "cpu_ms": 422,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 2326.8291,
+            "cpu_ms": 2359,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 2387.0759,
+            "cpu_ms": 2438,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 367.4072,
+            "cpu_ms": 453,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 0,
+            "final_state_sha256": "33f2c6d2416a5418df36833861218a7e5cb0a3f7f757b7cf102c3a248e95f1c1",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        }
+      ],
+      "full_state_equivalence_excluding_updatedAt": true,
+      "input_sha256": "7d6e7c69920d427f1058b90e6320b67f12cfe44b8cf5698b47cf2035540ab226"
+    },
+    "5000-w20-gapped": {
+      "summary": {
+        "trials": 5,
+        "baseline_median_ms": 1087.9237,
+        "optimized_median_ms": 305.913,
+        "baseline_range_ms": [
+          1043.9536,
+          1351.2179
+        ],
+        "optimized_range_ms": [
+          292.4073,
+          336.5231
+        ],
+        "median_time_reduction_percent": 71.88102437698527,
+        "median_speedup": 3.55631731897631,
+        "paired_speedup_range": [
+          3.4484284747624327,
+          4.015230752361428
+        ],
+        "baseline_cpu_median_ms": 1094,
+        "optimized_cpu_median_ms": 313
+      },
+      "pairs": [
+        {
+          "baseline": {
+            "elapsed_ms": 1239.5394,
+            "cpu_ms": 1345,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 316.8679,
+            "cpu_ms": 391,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 336.5231,
+            "cpu_ms": 313,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 1351.2179,
+            "cpu_ms": 1391,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 1054.9191,
+            "cpu_ms": 1016,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 305.913,
+            "cpu_ms": 438,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "optimized": {
+            "elapsed_ms": 292.4073,
+            "cpu_ms": 266,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "baseline": {
+            "elapsed_ms": 1043.9536,
+            "cpu_ms": 1048,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        },
+        {
+          "baseline": {
+            "elapsed_ms": 1087.9237,
+            "cpu_ms": 1094,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          },
+          "optimized": {
+            "elapsed_ms": 299.9049,
+            "cpu_ms": 298,
+            "assessments": 5000,
+            "pending": 5000,
+            "sequence_gaps": 5000,
+            "final_state_sha256": "5332f925450cff50c9386cc1033e966bd04e2fa61f9e7aa83da7c7afcbf29298",
+            "scope": "Restart queue initialization, fixture-backed local service, injected blocked evaluator; no PostgreSQL, network or LLM latency measurement."
+          }
+        }
+      ],
+      "full_state_equivalence_excluding_updatedAt": true,
+      "input_sha256": "bc9a2af3da6c0aac169d42fabde50fbf9a00df5aa482063c942d737d39343a44"
+    }
+  },
+  "differential_checks": [
+    {
+      "trial": 0,
+      "sha256": "2c23855cd4cc453544b9a89af2495bc620fc08bdbff1cce5b0a27623b7c4acc9"
+    },
+    {
+      "trial": 1,
+      "sha256": "c7c4551f1247c31133d2eef6fddf8ff8753e3a42a7a9a6523854918189f833ed"
+    },
+    {
+      "trial": 2,
+      "sha256": "93190abdf02e00fa8be5236588b5471cc3f8865e73cd0c9e718cf36003f2e63c"
+    },
+    {
+      "trial": 3,
+      "sha256": "d11c00af733aa47b3527c9d9e1ef4a2b76da34aebe33a04f6f657bd44e5beabd"
+    },
+    {
+      "trial": 4,
+      "sha256": "16ce9d5aab0cd48f64d764842b8d864277ccc56786385ed4aa1682daa4807730"
+    },
+    {
+      "trial": 5,
+      "sha256": "52e0395ff24befae464dc9221072298a570fc0887ecdb88236af9a1750aac062"
+    },
+    {
+      "trial": 6,
+      "sha256": "9fa71b5c408d3e2d6bf75a94a58578e90131ee22aa3f3e68e529cad8fa3fc2f5"
+    },
+    {
+      "trial": 7,
+      "sha256": "307c068beb9353c25dd1a782d92bbbeff1f4a54b01f60c7e0b5ac33c148f523b"
+    },
+    {
+      "trial": 8,
+      "sha256": "a51d3beea93f8c5a91d645b2868ffb5d8a94e8542650c4c91b09c38e6d934505"
+    },
+    {
+      "trial": 9,
+      "sha256": "c625456d2c08a4fd3414719030f8642a6b4997aa811e79a76fab71b029117506"
+    },
+    {
+      "trial": 10,
+      "sha256": "b5d501e5d005e460fbdcad863b2fc154d5c9b3824628bf2b9756d9cc5beb27b7"
+    },
+    {
+      "trial": 11,
+      "sha256": "b51a17b41b98174830332e9b00f69e09182cbb69435fdf0c75cccb812f4a6375"
+    }
+  ],
+  "hardware": {
+    "Name": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "NumberOfCores": 14,
+    "NumberOfLogicalProcessors": 20
+  },
+  "measured_worktree_source_sha256": {
+    "backend/issue-detection.mjs": "93f34e725e222d1b59ef5590aa42ebf7f5974b2ca68d580a12590076018e7a07"
+  },
+  "optimized_source_sha256_lf": {
+    "backend/issue-detection.mjs": "93f34e725e222d1b59ef5590aa42ebf7f5974b2ca68d580a12590076018e7a07"
+  },
+  "source_hash_normalization": "Measured worktree hashes preserve original Windows bytes; LF-normalized hashes match the Git blobs published by repositories using autocrlf.",
+  "measurement_provenance": "Recorded before the publication commit. Product source hashes identify the exact measured implementation; portable runners preserve the same timed workers and workload construction. These are measured local results, not a performance SLA."
+}

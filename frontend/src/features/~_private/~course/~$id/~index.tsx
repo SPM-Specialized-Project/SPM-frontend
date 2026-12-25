@@ -18,6 +18,17 @@ import { CourseDetailView } from './components/course-detail-view';
 import { DsaLabManagement } from './components/dsa-lab-management';
 
 export const Route = createFileRoute('/_private/course/$id/')({
+  validateSearch: (search: Record<string, unknown>): {
+    classroomId?: string;
+    issueCaseId?: string;
+    issueGroupId?: string;
+    notificationOpen?: string;
+  } => ({
+    classroomId: typeof search.classroomId === 'string' ? search.classroomId : undefined,
+    issueCaseId: typeof search.issueCaseId === 'string' ? search.issueCaseId : undefined,
+    issueGroupId: typeof search.issueGroupId === 'string' ? search.issueGroupId : undefined,
+    notificationOpen: typeof search.notificationOpen === 'string' ? search.notificationOpen : undefined,
+  }),
   beforeLoad: async () => {
     document.title = 'Chi tiết khóa học - Code Pulse';
   },
@@ -26,6 +37,10 @@ export const Route = createFileRoute('/_private/course/$id/')({
 
 function CourseDetailsComponent() {
   const { id } = Route.useParams();
+  const { classroomId, issueCaseId, issueGroupId, notificationOpen } = Route.useSearch();
+  const issueTarget = classroomId && (issueCaseId || issueGroupId)
+    ? { classroomId, type: issueCaseId ? 'case' as const : 'group' as const, id: issueCaseId ?? issueGroupId ?? '', requestId: notificationOpen }
+    : undefined;
   const navigate = useNavigate();
   const [course, setCourse] = useState<Course | undefined>(() => courseStore.getById(id));
   const [courseDetail, setCourseDetail] = useState<DataCourses | undefined>();
@@ -167,7 +182,7 @@ function CourseDetailsComponent() {
     );
   }
 
-  if (userLocalStore?.isCoordinator) {
+  if (getCurrentViewerContext().viewerRole === 'coordinator') {
     return (
       <StudyLayout>
         <CoordinatorCourseView
@@ -197,7 +212,8 @@ function CourseDetailsComponent() {
           isManager={Boolean(course.permissions?.canEdit || userLocalStore?.isManager)}
           showManagerTabs={showManagerTabs}
           showTermsTab={canViewTerms}
-          termsContent={canViewTerms ? <DsaLabManagement courseId={id} editMode={changing && showManagerTabs} /> : undefined}
+          termsNavigationKey={issueTarget ? `${issueTarget.classroomId}:${issueTarget.type}:${issueTarget.id}:${issueTarget.requestId ?? ''}` : undefined}
+          termsContent={canViewTerms ? <DsaLabManagement courseId={id} editMode={changing && showManagerTabs} issueTarget={issueTarget} /> : undefined}
           onBack={() => navigate({ to: '/dashboard' })}
           onRate={() => navigate({ to: `/course/${id}/rating` })}
           renderSectionContent={renderSectionContent}

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 const backendDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -200,6 +201,7 @@ test('SCRUM-74 API enforces RBAC and removes hidden secrets from the actual stud
 
 test('SCRUM-74 immutable submission is graded asynchronously with partial credit', async (t) => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-grading-e2e-'));
+  await seedCurrentTerms(dataDirectory);
   const server = spawn(process.execPath, ['server.mjs'], {
     cwd: backendDirectory,
     env: { ...process.env, BACKEND_PORT: '0', BACKEND_DATA_DIRECTORY: dataDirectory },
