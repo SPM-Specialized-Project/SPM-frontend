@@ -14,6 +14,7 @@ import { createSemesterBackup, restoreSemesterBackup } from '../backups.mjs';
 import { createIssueDetectionService } from '../issue-detection.mjs';
 import { createGradingQueue } from '../grading.mjs';
 import { recordAuditLog } from '../admin-operations.mjs';
+import { currentTerms } from './support/academic-terms.mjs';
 
 const enabled = Boolean(process.env.DATABASE_URL) && process.env.SPM_DATABASE_TEST === 'true';
 test('PostgreSQL repositories: migration, import, concurrency, API, rollback and recovery', { skip: !enabled }, async (t) => {
@@ -25,6 +26,7 @@ test('PostgreSQL repositories: migration, import, concurrency, API, rollback and
   await t.test('checked-in SQL matches the entity contract and import round-trips every collection', async () => {
     assert.equal(await readFile(new URL('../database/migrations/001-relational-repositories.sql', import.meta.url), 'utf8'), schemaSql());
     const data = demoData();
+    data.terms = currentTerms().slice(0, 1);
     data.backupArtifacts.push({ id: 'roundtrip', filename: 'roundtrip', content: 'not a data source' });
     const invalid = structuredClone(data); invalid.assignments[0].classroomId = 'missing';
     assert.ok(validateImport(invalid).length);

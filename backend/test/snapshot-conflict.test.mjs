@@ -5,6 +5,7 @@ import os from 'node:os';
 import { test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedCurrentTerms } from './support/academic-terms.mjs';
 
 const backendDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -37,6 +38,7 @@ test('SCRUM-70: workspace snapshot immutability, revision tracking, and conflict
   const port = 4200 + Math.floor(Math.random() * 500);
   const baseUrl = `http://127.0.0.1:${port}`;
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'spm-snapshot-test-'));
+  await seedCurrentTerms(dataDirectory);
   const backend = spawn(process.execPath, ['server.mjs'], {
     cwd: backendDirectory,
     env: { ...process.env, BACKEND_PORT: String(port), BACKEND_DATA_DIRECTORY: dataDirectory },
